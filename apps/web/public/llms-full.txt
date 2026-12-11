@@ -118,6 +118,10 @@ it the route answers 400 with field "firstComment". Networks that take no
 comment (Pinterest, 3Speak, Rumble, Fanvue) skip it, so a request that targets
 only those may omit it.
 
+On a deployment that publishes in the background, mode "asap" answers at once
+with status "queued" and a slot due now instead of the per-account results.
+Poll GET /api/posts/{slotId} for them, as for publish-by-id.
+
 POST /api/videos/publish-by-id queues a completed upload for one network and
 answers at once with a slot due now. Poll GET /api/posts/{slotId} for the
 publish results.

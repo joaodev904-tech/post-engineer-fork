@@ -273,6 +273,13 @@ export const operationSchemas = {
     response: success({
       mode: { type: 'string', enum: ['scheduled', 'asap'] },
       replayed: { type: 'boolean' },
+      status: {
+        type: 'string',
+        enum: ['queued'],
+        description: 'asap on a deployment that publishes in the background: nothing is live yet. The answer carries slot, a post due now; poll GET /api/posts/{slot.id} until it is published or failed.',
+      },
+      approvalRequired: { type: 'boolean', description: 'asap with an approval key: true when the post waits in slot for approval.' },
+      slot: object({ id: str, slotAt: { type: 'string', format: 'date-time' }, status: str }),
       schedule: object({ id: str }),
       slots: {
         type: 'array',
