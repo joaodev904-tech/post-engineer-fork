@@ -58,6 +58,13 @@ export const PublishVideoDirectShape = {
     .max(FIRST_COMMENT_MAX_LENGTH, `firstComment must be at most ${FIRST_COMMENT_MAX_LENGTH} characters`)
     .optional()
     .describe(FIRST_COMMENT_DESCRIPTION),
+  idempotencyKey: z
+    .string()
+    .trim()
+    .min(1)
+    .max(200)
+    .optional()
+    .describe('Retry a call that timed out or failed ambiguously with the SAME key: the server answers the post it already queued (replayed: true) instead of queueing the video again. Omitted: a retry queues a new post.'),
 };
 
 export function requireFirstCommentForProvider(

@@ -77,6 +77,7 @@ const PublishByIdBodySchema = z.object({
   caption: optionalContractString('caption'),
   boardId: optionalContractString('boardId'),
   firstComment: optionalContractString('firstComment'),
+  idempotencyKey: optionalContractString('idempotencyKey'),
 }).superRefine((body, ctx) => {
   if (
     (COMMENT_PROVIDERS as readonly string[]).includes(body.provider) &&
@@ -110,8 +111,9 @@ export const PublishByIdResponseSchema = z.object({
   slot: z.object({
     id: z.string(),
     slotAt: z.string(),
-    status: z.literal('ready'),
+    status: z.string(),
   }),
+  replayed: z.boolean().optional(),
   logId: z.string(),
 });
 export type PublishByIdResponse = z.infer<typeof PublishByIdResponseSchema>;

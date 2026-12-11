@@ -345,6 +345,7 @@ export async function handlePublishVideoDirect(
       tags: args.tags,
       privacyStatus: args.privacyStatus,
       caption: args.caption, boardId: args.boardId, firstComment: args.firstComment,
+      idempotencyKey: args.idempotencyKey,
     });
     return { content: [{ type: 'text', text: queuedPublishText(result) }] };
   } catch (error) {

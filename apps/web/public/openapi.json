@@ -4951,9 +4951,7 @@
                         },
                         "status": {
                           "type": "string",
-                          "enum": [
-                            "ready"
-                          ]
+                          "description": "ready on a new post; a replay shows the status the post has now."
                         }
                       },
                       "required": [
@@ -4961,6 +4959,10 @@
                         "slotAt",
                         "status"
                       ]
+                    },
+                    "replayed": {
+                      "type": "boolean",
+                      "description": "true when an idempotencyKey replayed an earlier answer."
                     },
                     "logId": {
                       "type": "string"
@@ -5014,7 +5016,7 @@
             }
           },
           "409": {
-            "description": "The upload is not completed yet, was already used to publish, or a scheduled post already holds it.",
+            "description": "The upload is not completed yet, was already used to publish, or a scheduled post already holds it. PUBLISH_IN_PROGRESS: a request with the same idempotencyKey is still being stored.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5137,6 +5139,11 @@
                     "type": "string",
                     "maxLength": 1000,
                     "description": "Posted as a comment on the new post when the network has a comment API (YouTube, Instagram, Bluesky, LinkedIn, Threads, Facebook, Telegram); ignored otherwise. A failed comment never fails the post: the account result carries a warnings code."
+                  },
+                  "idempotencyKey": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "Retry with the same key: the first answer comes back with replayed true and the post as it is now, even with another uploadId, instead of a second post. 409 PUBLISH_IN_PROGRESS while the first request is still being stored."
                   }
                 },
                 "required": [

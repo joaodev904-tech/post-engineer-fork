@@ -59,5 +59,6 @@ export async function publishVideoDirect(
     caption: input.caption,
     boardId: input.boardId,
     firstComment: input.firstComment,
+    idempotencyKey: input.idempotencyKey,
   });
 }

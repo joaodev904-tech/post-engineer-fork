@@ -170,10 +170,10 @@ describe('signed-upload client calls', () => {
     await expect(completeVideoUpload(fakeClient(request), 'up-1')).rejects.toThrow(/Malformed response from POST \/api\/videos\/uploads\/:uploadId\/complete/);
   });
 
-  it('publishUploadedVideo rejects the old per-account answer and a slot that is not ready', async () => {
+  it('publishUploadedVideo rejects the old per-account answer and a slot without its time', async () => {
     const request = vi.fn()
       .mockResolvedValueOnce({ success: true, provider: 'instagram', results: [{ accountId: 'ig-1', success: true }], successCount: 1, logId: 'log-1' })
-      .mockResolvedValueOnce({ ...queued('instagram'), slot: { id: SLOT_ID, slotAt: 'x', status: 'published' } });
+      .mockResolvedValueOnce({ ...queued('instagram'), slot: { id: SLOT_ID, status: 'ready' } });
     const input = { provider: 'instagram' as const, personaId: PERSONA_ID, firstComment: 'First!', uploadId: 'up-1', accountIds: ['ig-1'], caption: 'hi' };
     await expect(publishUploadedVideo(fakeClient(request), input)).rejects.toThrow(/Malformed response from POST \/api\/videos\/publish-by-id/);
     await expect(publishUploadedVideo(fakeClient(request), input)).rejects.toThrow(/Malformed response from POST \/api\/videos\/publish-by-id/);

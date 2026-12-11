@@ -4,6 +4,8 @@ export const IDEMPOTENCY_NAMESPACE = 'unified-generate-schedule/v1';
 
 export const PUBLISH_EXISTING_NAMESPACE = 'publish-existing/v1';
 
+export const PUBLISH_BY_ID_NAMESPACE = 'publish-by-id/v1';
+
 export function deterministicUuid(namespace: string, name: string): string {
   const hash = createHash('sha256').update(`${namespace}:${name}`).digest();
   hash[6] = (hash[6] & 0x0f) | 0x50;

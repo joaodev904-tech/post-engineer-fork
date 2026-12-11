@@ -19,7 +19,7 @@ import {
   type VideoUploadStore,
 } from '@/lib/videos/signed-upload';
 import { scheduleAccountColumns } from '@/app/api/media/publish-existing/account-columns';
-import { violatedConstraint } from '@/app/api/media/publish-existing/constraint-violations';
+import { SCHEDULE_PK_CONSTRAINT, violatedConstraint } from '@/app/api/media/publish-existing/constraint-violations';
 import { validatePublishExistingPlan } from '@/app/api/media/publish-existing/plan-validation';
 import { buildSlotRows } from '@/app/api/media/publish-existing/slot-rows';
 
@@ -35,7 +35,32 @@ export interface DirectSlotDeps {
 export interface DirectSlot {
   id: string;
   slotAt: string;
-  status: 'ready';
+  status: string;
+}
+
+export class DirectScheduleExistsError extends Error {
+  constructor(scheduleId: string) {
+    super(`direct publish schedule ${scheduleId} already exists`);
+    this.name = 'DirectScheduleExistsError';
+  }
+}
+
+export async function findDirectReplay(supabase: SupabaseClient, userId: string, scheduleId: string): Promise<DirectSlot | null> {
+  const schedule = await supabase.from('schedules').select('id').eq('id', scheduleId).eq('user_id', userId).maybeSingle();
+  if (schedule.error) throw new Error(`direct publish replay lookup failed: ${schedule.error.message}`);
+  if (schedule.data === null) return null;
+  const slot = await supabase
+    .from('scheduled_posts')
+    .select('id, slot_at, status')
+    .eq('schedule_id', scheduleId)
+    .eq('user_id', userId)
+    .order('slot_at')
+    .limit(1)
+    .maybeSingle();
+  if (slot.error) throw new Error(`direct publish replay slot lookup failed: ${slot.error.message}`);
+  const row = slot.data as { id?: unknown; slot_at?: unknown; status?: unknown } | null;
+  if (row === null || typeof row.id !== 'string' || typeof row.slot_at !== 'string' || typeof row.status !== 'string') return null;
+  return { id: row.id, slotAt: row.slot_at, status: row.status };
 }
 
 export function directSlotText(input: PublishUploadedInput): { title: string | null; description: string } {
@@ -115,6 +140,7 @@ async function insertSchedule(deps: DirectSlotDeps, userId: string, input: Publi
     active: true,
     publish_mode: 'asap',
   });
+  if (error && violatedConstraint(error) === SCHEDULE_PK_CONSTRAINT) throw new DirectScheduleExistsError(scheduleId);
   if (error) throw new Error(`direct publish schedule insert failed: ${error.message}`);
 }
 

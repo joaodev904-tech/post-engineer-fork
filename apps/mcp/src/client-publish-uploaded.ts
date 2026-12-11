@@ -87,6 +87,8 @@ export async function publishUploadedVideo(
   if (fields.tags.length > 0) body.tags = fields.tags;
   if (fields.privacyStatus !== '') body.privacyStatus = fields.privacyStatus;
   if (fields.firstComment !== '') body.firstComment = fields.firstComment;
+  const idempotencyKey = input.idempotencyKey?.trim();
+  if (idempotencyKey !== undefined && idempotencyKey !== '') body.idempotencyKey = idempotencyKey;
 
   const raw: unknown = await client.request(
     '/api/videos/publish-by-id',
@@ -95,5 +97,12 @@ export async function publishUploadedVideo(
     UPLOAD_TIMEOUT_MS,
   );
   const parsed = parseContractResponse(publishUploadedVideoContract, raw);
-  return { success: parsed.success, status: parsed.status, provider: parsed.provider, slot: parsed.slot, logId: parsed.logId };
+  return {
+    success: parsed.success,
+    status: parsed.status,
+    provider: parsed.provider,
+    slot: parsed.slot,
+    ...(parsed.replayed === true ? { replayed: true } : {}),
+    logId: parsed.logId,
+  };
 }

@@ -63,6 +63,8 @@ vi.mock('@/lib/dispatch/dispatch', () => ({ syncSlotDispatch: vi.fn(async () => 
 vi.mock('../direct-slot', async () => {
   const { VideoUploadError } = await import('@/lib/videos/signed-upload');
   return {
+    DirectScheduleExistsError: class DirectScheduleExistsError extends Error {},
+    findDirectReplay: vi.fn(async () => null),
     queueDirectPublish: vi.fn(async (_deps: unknown, _userId: string, input: { uploadId: string }) => {
       if (input.uploadId === '99999999-9999-4999-8999-999999999999') {
         throw new VideoUploadError('This video upload was already used to publish.', 409, 'VIDEO_UPLOAD_CONSUMED');

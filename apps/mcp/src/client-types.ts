@@ -40,6 +40,7 @@ export interface PublishVideoDirectInput {
   caption?: string;
   boardId?: string;
   firstComment?: string;
+  idempotencyKey?: string;
 }
 
 export interface PublishUploadedVideoInput {
@@ -54,6 +55,7 @@ export interface PublishUploadedVideoInput {
   caption?: string;
   boardId?: string;
   firstComment?: string;
+  idempotencyKey?: string;
 }
 
 export interface MintedVideoUpload {
@@ -167,6 +169,7 @@ export interface QueuedPublishResult {
   success: true;
   status: 'queued';
   provider: SocialProvider;
-  slot: { id: string; slotAt: string; status: 'ready' };
+  slot: { id: string; slotAt: string; status: string };
+  replayed?: boolean;
   logId: string;
 }

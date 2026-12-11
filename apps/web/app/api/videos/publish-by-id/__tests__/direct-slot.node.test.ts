@@ -10,7 +10,7 @@ import type { PublishUploadedInput } from '@/lib/videos/publish-uploaded';
 import { VideoUploadError, type VideoUploadRow } from '@/lib/videos/signed-upload';
 import { SCHEDULED_UPLOAD_EXPIRY_MS } from '@/lib/videos/upload-expiry';
 import { fakeUploadStorage, fakeUploadStore, type FakeStorage, type FakeStore } from '@/test/video-upload-fakes';
-import { directSlotText, queueDirectPublish, type DirectSlotDeps } from '../direct-slot';
+import { DirectScheduleExistsError, directSlotText, queueDirectPublish, type DirectSlotDeps } from '../direct-slot';
 
 const USER = 'user-uuid-1';
 const UPLOAD_ID = '11111111-1111-4111-8111-111111111111';
@@ -239,6 +239,14 @@ describe('queueDirectPublish', () => {
     store.updateUpload = vi.fn(async () => false);
     await expect(queueDirectPublish(deps, USER, instagram, 'log-1')).rejects.toMatchObject({ status: 409, code: 'VIDEO_UPLOAD_CONSUMED' });
     expect(db.inserts).toEqual([]);
+  });
+
+  it('names a schedule that already exists under the same id, so the route can replay it', async () => {
+    const db = fakeDb({ scheduleError: { code: '23505', message: 'duplicate key value violates unique constraint "schedules_pkey"' } });
+    const { deps, syncDispatch } = setup({ db });
+    await expect(queueDirectPublish(deps, USER, instagram, 'log-1')).rejects.toBeInstanceOf(DirectScheduleExistsError);
+    expect(db.inserts.map((entry) => entry.table)).toEqual(['schedules']);
+    expect(syncDispatch).not.toHaveBeenCalled();
   });
 
   it('throws when the schedule cannot be stored and stores no slot', async () => {

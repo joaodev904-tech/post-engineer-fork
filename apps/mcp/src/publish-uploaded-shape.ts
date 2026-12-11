@@ -41,6 +41,7 @@ export const PublishUploadedVideoShape = {
   caption: PublishVideoDirectShape.caption,
   boardId: PublishVideoDirectShape.boardId,
   firstComment: PublishVideoDirectShape.firstComment,
+  idempotencyKey: PublishVideoDirectShape.idempotencyKey,
 };
 
 export const PublishUploadedVideoSchema = z.object(PublishUploadedVideoShape).strict().superRefine(requireFirstCommentForProvider);

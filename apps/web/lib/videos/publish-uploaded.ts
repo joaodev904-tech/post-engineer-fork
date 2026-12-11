@@ -20,9 +20,11 @@ export interface PublishUploadedInput {
   caption?: string;
   boardId?: string;
   firstComment?: string;
+  idempotencyKey?: string;
 }
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const IDEMPOTENCY_KEY_MAX_LENGTH = 200;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -35,6 +37,15 @@ function optionalString(body: Record<string, unknown>, field: string): string | 
     throw new ValidationError(`${field} must be a string.`, field);
   }
   return value;
+}
+
+function idempotencyField(body: Record<string, unknown>): { idempotencyKey?: string } {
+  const key = optionalString(body, 'idempotencyKey')?.trim();
+  if (key === undefined || key === '') return {};
+  if (key.length > IDEMPOTENCY_KEY_MAX_LENGTH) {
+    throw new ValidationError(`idempotencyKey must be at most ${IDEMPOTENCY_KEY_MAX_LENGTH} characters.`, 'idempotencyKey');
+  }
+  return { idempotencyKey: key };
 }
 
 export function parsePublishBody(body: unknown): PublishUploadedInput {
@@ -82,6 +93,7 @@ export function parsePublishBody(body: unknown): PublishUploadedInput {
     caption: optionalString(body, 'caption'),
     boardId: optionalString(body, 'boardId'),
     ...(firstComment.value === null ? {} : { firstComment: firstComment.value }),
+    ...idempotencyField(body),
   };
   validatePublishFields(input);
   return input;

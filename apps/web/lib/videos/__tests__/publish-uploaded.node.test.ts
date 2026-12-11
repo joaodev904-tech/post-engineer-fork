@@ -97,6 +97,15 @@ describe('parsePublishBody', () => {
     expect(parsePublishBody({ ...base, personaId: PERSONA_ID }).personaId).toBe(PERSONA_ID);
   });
 
+  it('keeps a trimmed idempotency key, drops a blank one and rejects a long or non-string one', () => {
+    const base = { personaId: PERSONA_ID, uploadId: UPLOAD_ID, provider: 'pinterest', accountIds: ['x'], caption: 'c', boardId: 'b' };
+    expect(parsePublishBody({ ...base, idempotencyKey: ' key-1 ' }).idempotencyKey).toBe('key-1');
+    expect(parsePublishBody({ ...base, idempotencyKey: '  ' })).not.toHaveProperty('idempotencyKey');
+    expect(parsePublishBody(base)).not.toHaveProperty('idempotencyKey');
+    expect(() => parsePublishBody({ ...base, idempotencyKey: 'k'.repeat(201) })).toThrow(/idempotencyKey must be at most 200/);
+    expect(() => parsePublishBody({ ...base, idempotencyKey: 7 })).toThrow(/idempotencyKey must be a string/);
+  });
+
   it('rejects an over-length or non-string first comment', () => {
     const base = { personaId: PERSONA_ID, uploadId: UPLOAD_ID, firstComment: 'Link in bio', provider: 'instagram', accountIds: ['ig-1'], caption: 'c' };
     expect(() => parsePublishBody({ ...base, firstComment: 'x'.repeat(1001) })).toThrow(/firstComment/);

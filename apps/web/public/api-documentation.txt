@@ -72,6 +72,8 @@ Poll GET /api/posts/{slotId} for them, as for publish-by-id.
 POST /api/videos/publish-by-id queues a completed upload for one network and
 answers at once with a slot due now. Poll GET /api/posts/{slotId} for the
 publish results.
+Send an idempotencyKey to retry it safely: a repeat with the same key answers
+the first post again, with replayed true, instead of queueing a second one.
 
 ================================================================================
 ENDPOINTS (all require an API key)
