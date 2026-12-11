@@ -296,6 +296,25 @@ async function scheduledPatch(
   return { ok: true, value: { status: requiresApproval ? 'awaiting_approval' : 'ready', slot_at: when.value } };
 }
 
+async function writePipelineMove(supabase: SupabaseClient, userId: string, postId: string, fromStatus: string, patch: Record<string, unknown>): Promise<PipelineResult<StoredPost>> {
+  const updated = await supabase
+    .from('scheduled_posts')
+    .update(patch)
+    .eq('id', postId)
+    .eq('user_id', userId)
+    .eq('pipeline_status', fromStatus)
+    .select(POST_COLUMNS)
+    .maybeSingle();
+  if (updated.error) {
+    logger.error('[pipeline] status update failed', updated.error);
+    return fail({ status: 500, error: 'Failed to update the pipeline post.' });
+  }
+  if (!updated.data) return fail({ status: 409, error: 'That status change is not allowed.' });
+  const updatedRow = updated.data as StoredPost;
+  if (patch.status !== undefined) await syncSlotDispatch(updatedRow.id);
+  return { ok: true, value: updatedRow };
+}
+
 export async function updatePipelinePost(
   supabase: SupabaseClient,
   caller: PipelineCaller,
@@ -352,21 +371,9 @@ export async function updatePipelinePost(
     if (!scheduled.ok) return scheduled;
     Object.assign(patch, scheduled.value);
   }
-  const updated = await supabase
-    .from('scheduled_posts')
-    .update(patch)
-    .eq('id', postId)
-    .eq('user_id', caller.userId)
-    .eq('pipeline_status', current.row.pipeline_status)
-    .select(POST_COLUMNS)
-    .maybeSingle();
-  if (updated.error) {
-    logger.error('[pipeline] status update failed', updated.error);
-    return fail({ status: 500, error: 'Failed to update the pipeline post.' });
-  }
-  if (!updated.data) return fail({ status: 409, error: 'That status change is not allowed.' });
-  const updatedRow = updated.data as StoredPost;
-  if (patch.status !== undefined) await syncSlotDispatch(updatedRow.id);
+  const written = await writePipelineMove(supabase, caller.userId, postId, current.row.pipeline_status, patch);
+  if (!written.ok) return written;
+  const updatedRow = written.value;
   const media = await resolveSlotMedia(supabase, updatedRow.id, caller.userId, updatedRow, PIPELINE_PREVIEW_STATUSES);
   const thumbnailUrl = await thumbnailPreviewUrl(supabase, caller.userId, updatedRow, PIPELINE_PREVIEW_STATUSES);
   const movedByKeyName = caller.isApiKey ? await loadKeyName(supabase, caller.userId, caller.keyId) : null;

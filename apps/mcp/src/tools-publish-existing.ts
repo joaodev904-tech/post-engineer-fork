@@ -94,6 +94,23 @@ async function resolveMedia(client: PostEngineerClient, args: PublishExistingArg
   return { kind: 'response', response: failure(`mediaKind ${args.mediaKind} needs its media reference.`) };
 }
 
+function queuedSummary(result: Extract<PublishExistingResult, { queued: true }>, mediaKind: string): string {
+  return (
+    `Queued existing ${mediaKind}${result.replayed ? ' (replayed: the same request was already queued)' : ''}: ` +
+    `post ${result.slot.id} is due now (status ${result.slot.status}). ` +
+    `It publishes in the background, so nothing is live yet: poll posts (action: get, id: ${result.slot.id}) until its status is published or failed, and read the per-account results and links there.\n` +
+    warningSentences(result) +
+    JSON.stringify({
+      success: true,
+      mode: 'asap',
+      status: 'queued',
+      replayed: result.replayed,
+      slot: result.slot,
+      ...warningsJson(result),
+    })
+  );
+}
+
 function summary(result: PublishExistingResult, mediaKind: string, resolvedNote: string): string {
   const resolved = resolvedNote === '' ? '' : `Resolved: ${resolvedNote}.\n`;
   if (result.mode === 'scheduled') {
@@ -128,22 +145,7 @@ function summary(result: PublishExistingResult, mediaKind: string, resolvedNote:
       })
     );
   }
-  if (result.mode === 'asap' && 'queued' in result) {
-    return (
-      `${resolved}Queued existing ${mediaKind}${result.replayed ? ' (replayed: the same request was already queued)' : ''}: ` +
-      `post ${result.slot.id} is due now (status ${result.slot.status}). ` +
-      `It publishes in the background, so nothing is live yet: poll posts (action: get, id: ${result.slot.id}) until its status is published or failed, and read the per-account results and links there.\n` +
-      warningSentences(result) +
-      JSON.stringify({
-        success: true,
-        mode: 'asap',
-        status: 'queued',
-        replayed: result.replayed,
-        slot: result.slot,
-        ...warningsJson(result),
-      })
-    );
-  }
+  if (result.mode === 'asap' && 'queued' in result) return resolved + queuedSummary(result, mediaKind);
   if (result.mode === 'asap' && 'approvalRequired' in result && result.approvalRequired === false) {
     return (
       `${resolved}This hold was already ${result.slot.status}; nothing new was posted.\n` +
