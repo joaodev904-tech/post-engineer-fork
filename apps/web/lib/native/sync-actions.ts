@@ -2,7 +2,6 @@ import 'server-only';
 
 import { NextResponse } from 'next/server';
 import { apiErrorResponse } from '@/lib/api-error';
-import { syncSlotDispatch } from '@/lib/dispatch/dispatch';
 import { logger } from '@/lib/logger';
 import type { NativeRefusal } from '@/lib/native/sync-messages';
 import {
@@ -53,10 +52,6 @@ export function nativeRefusalResponse(route: string, refusal: NativeRefusal): Ne
   return apiErrorResponse(refusal.status, refusal.message, { route, code: refusal.code });
 }
 
-async function dispatchAfterSync(slotId: string): Promise<void> {
-  await syncSlotDispatch(slotId);
-}
-
 export async function syncNativeOnEdit(
   route: string,
   slotId: string,
@@ -69,7 +64,6 @@ export async function syncNativeOnEdit(
   if (slot === null) return null;
   const result = await syncNativeEdit({ slot, edit }, nativeSyncDeps());
   if (!result.ok) return nativeRefusalResponse(route, result.refusal);
-  await dispatchAfterSync(slotId);
   return null;
 }
 
@@ -82,7 +76,6 @@ export async function cancelNativeOnSlot(
   if (slot === null) return null;
   const result = await cancelNativeForSlot({ slot }, nativeSyncDeps());
   if (!result.ok) return nativeRefusalResponse(route, result.refusal);
-  await dispatchAfterSync(slotId);
   return null;
 }
 
@@ -114,7 +107,6 @@ async function cancelAll(route: string, slots: readonly NativeSyncSlot[]): Promi
   for (const slot of slots) {
     const result = await cancelNativeForSlot({ slot }, deps);
     if (!result.ok) return nativeRefusalResponse(route, result.refusal);
-    await dispatchAfterSync(slot.id);
   }
   return null;
 }
@@ -128,7 +120,6 @@ export async function clearNativeOnReupload(
   if (slot === null) return null;
   const result = await clearNativeForReupload({ slot }, nativeSyncDeps());
   if (!result.ok) return nativeRefusalResponse(route, result.refusal);
-  await dispatchAfterSync(slotId);
   return null;
 }
 
@@ -142,7 +133,6 @@ export async function resyncNativeOnSlot(
   if (slot === null) return apiErrorResponse(404, 'Slot not found.', { route });
   const result = await resyncNativeAccount({ slot, ...target }, nativeSyncDeps());
   if (!result.ok) return nativeRefusalResponse(route, result.refusal);
-  await dispatchAfterSync(slotId);
   return null;
 }
 
@@ -164,8 +154,6 @@ export async function cancelNativeOnAccountDisconnect(
         accountId,
         reason: result.refusal.message,
       });
-      continue;
     }
-    await dispatchAfterSync(slot.id);
   }
 }

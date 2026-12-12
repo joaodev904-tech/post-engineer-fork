@@ -24,6 +24,8 @@ interface SlotRow {
   media_content_type: string | null;
   media_expires_at: string | null;
   first_comment: string | null;
+  publish_not_before: string | null;
+  publish_outcomes: unknown;
   youtube_tags: string[] | null;
   youtube_privacy: string | null;
   thumbnail_upload_id: string | null;
@@ -54,7 +56,7 @@ export async function loadOwnedSlot(
 ): Promise<OwnedSlot | { error: NextResponse }> {
   const { data: slot, error } = await supabase
     .from('scheduled_posts')
-    .select('id, schedule_id, status, title, description, slot_at, media_ref, media_kind, media_content_type, media_expires_at, first_comment, youtube_tags, youtube_privacy, thumbnail_upload_id, script_id')
+    .select('id, schedule_id, status, title, description, slot_at, media_ref, media_kind, media_content_type, media_expires_at, first_comment, publish_not_before, publish_outcomes, youtube_tags, youtube_privacy, thumbnail_upload_id, script_id')
     .eq('id', slotId)
     .eq('user_id', userId)
     .single();

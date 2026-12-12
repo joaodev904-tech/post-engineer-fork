@@ -89,6 +89,32 @@ const schedule = {
 };
 const personaAccounts = [{ provider: 'instagram', provider_account_id: 'ig-1' }];
 
+const ACCESS_CHECK_AT = '2030-06-01T09:45:00.000Z';
+
+function nativeWaitingSlot(extra: Record<string, unknown> = {}) {
+  return {
+    ...failedSlot,
+    status: 'publishing',
+    publish_not_before: ACCESS_CHECK_AT,
+    publish_outcomes: [
+      {
+        provider: 'instagram',
+        accountId: 'ig-1',
+        status: 'scheduled',
+        nextEventAt: ACCESS_CHECK_AT,
+        native: {
+          network: 'fanvue',
+          remoteId: 'post-1',
+          publishAt: '2030-06-01T10:00:00.000Z',
+          syncedVersion: 1,
+          status: 'scheduled',
+        },
+      },
+    ],
+    ...extra,
+  };
+}
+
 function mockClient(
   options: {
     slot?: unknown;
@@ -296,6 +322,49 @@ describe('POST /api/schedule/slots/[slotId]/replace-media', () => {
     const body = (await response.json()) as { code?: string; reachableByOperation?: string[] };
     expect(body.code).toBe('SLOT_NOT_REPLACEABLE');
     expect(body.reachableByOperation).toEqual(['publishing', 'expired']);
+    expect(client.calls.some((c) => c.op === 'update')).toBe(false);
+  });
+
+  it('replaces the media of a slot that only waits on the network', async () => {
+    const client = mockClient({ slot: nativeWaitingSlot() });
+    vi.mocked(createSupabaseServiceClient).mockReturnValue(client as never);
+    vi.mocked(createSupabaseServerClient).mockResolvedValue(client as never);
+
+    const response = await replaceMedia(SLOT_ID, { uploadId: UPLOAD_ID });
+
+    expect(response.status).toBe(200);
+    expect(clearNativeOnReupload).toHaveBeenCalledWith(
+      'POST /api/schedule/slots/[slotId]/replace-media',
+      SLOT_ID,
+      USER_ID,
+    );
+    const updateCall = client.calls.find((c) => c.op === 'update' && c.table === 'scheduled_posts');
+    expect(updateCall?.args?.[0]).toMatchObject({ media_ref: UPLOAD_ID, status: 'ready', publish_not_before: null });
+    expect(client.calls.find((c) => c.op === 'in')?.args?.[1]).toEqual(['publishing']);
+  });
+
+  it('refuses the replacement while a live claim publishes the slot right now', async () => {
+    const client = mockClient({
+      slot: nativeWaitingSlot({
+        publish_not_before: '2030-06-01T09:51:00.000Z',
+        publish_outcomes: [
+          {
+            provider: 'instagram',
+            accountId: 'ig-1',
+            status: 'retrying',
+            nextEventAt: '2030-06-01T09:44:00.000Z',
+            native: { network: 'fanvue', remoteId: 'post-1', publishAt: '2030-06-01T10:00:00.000Z', syncedVersion: 1, status: 'scheduled' },
+          },
+        ],
+      }),
+    });
+    vi.mocked(createSupabaseServiceClient).mockReturnValue(client as never);
+    vi.mocked(createSupabaseServerClient).mockResolvedValue(client as never);
+
+    const response = await replaceMedia(SLOT_ID, { uploadId: UPLOAD_ID });
+
+    expect(response.status).toBe(409);
+    expect(clearNativeOnReupload).not.toHaveBeenCalled();
     expect(client.calls.some((c) => c.op === 'update')).toBe(false);
   });
 

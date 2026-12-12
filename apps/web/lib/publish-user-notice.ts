@@ -1,4 +1,5 @@
 import { PROVIDER_LABELS } from '@/lib/account-options';
+import { nativeWaitingRows } from '@/lib/native/waiting';
 import { redactUploadSessionUrls } from '@/lib/scrub';
 import { isUserAccountErrorCode, type UserAccountErrorCode } from '@/lib/upload/account-error-codes';
 
@@ -74,9 +75,12 @@ export function noticesFromOutcomes(raw: unknown): {
   return { userNotices, providerFailures };
 }
 
-export function presentPublishRow(row: Record<string, unknown>): Record<string, unknown> {
+export function presentPublishRow(row: Record<string, unknown>, now: Date): Record<string, unknown> {
   const { publish_outcomes: outcomes, ...rest } = row;
   if (typeof rest.error === 'string') rest.error = redactUploadSessionUrls(rest.error);
+  const status = typeof rest.status === 'string' ? rest.status : '';
+  const rows = Array.isArray(outcomes) ? outcomes : [];
+  if (nativeWaitingRows(status, rows, now)) rest.nativeWaiting = true;
   const { userNotices, providerFailures } = noticesFromOutcomes(outcomes);
   if (userNotices.length > 0) rest.userNotices = userNotices;
   if (providerFailures.length > 0) rest.providerFailures = providerFailures;
@@ -99,12 +103,12 @@ export function mergeBySlotAt(
     .slice(0, limit);
 }
 
-export function presentPublishRows(rows: unknown): Record<string, unknown>[] {
+export function presentPublishRows(rows: unknown, now: Date = new Date()): Record<string, unknown>[] {
   if (!Array.isArray(rows)) return [];
   const presented: Record<string, unknown>[] = [];
   for (const row of rows) {
     if (typeof row !== 'object' || row === null) continue;
-    presented.push(presentPublishRow({ ...row }));
+    presented.push(presentPublishRow({ ...row }, now));
   }
   return presented;
 }

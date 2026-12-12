@@ -24,7 +24,9 @@ describe('supabase/migrations/058_slot-delete-ready.sql', () => {
   });
 
   it('keeps the standalone guard file in sync on the deletable statuses', () => {
-    expect(standalone).toContain("if v_status not in ('pending', 'ready', 'awaiting_approval', 'failed', 'expired') then");
+    expect(standalone).toContain(
+      "if v_status not in ('pending', 'ready', 'awaiting_approval', 'failed', 'expired', 'publishing') then",
+    );
     expect(standalone).toContain('create or replace function public.delete_slot_if_not_last(');
   });
 });
@@ -38,7 +40,7 @@ function functionBody(sql: string): string {
 
 describe('supabase/slot-delete-guard.sql mirrors the live delete_slot_if_not_last', () => {
   const live = readFileSync(
-    join(repoRoot, 'supabase', 'migrations', '092_slot-delete-expired.sql'),
+    join(repoRoot, 'supabase', 'migrations', '132_native-waiting-slot-delete.sql'),
     'utf8',
   );
 
@@ -46,15 +48,21 @@ describe('supabase/slot-delete-guard.sql mirrors the live delete_slot_if_not_las
     expect(functionBody(standalone)).toContain('security definer set search_path = public as $$');
   });
 
-  it('carries the same function body as migration 092', () => {
+  it('carries the same function body as migration 132', () => {
     expect(functionBody(standalone)).toBe(functionBody(live));
   });
 
   it('admits awaiting_approval slots for deletion', () => {
-    expect(functionBody(live)).toContain("if v_status not in ('pending', 'ready', 'awaiting_approval', 'failed', 'expired') then");
+    expect(functionBody(live)).toContain(
+      "if v_status not in ('pending', 'ready', 'awaiting_approval', 'failed', 'expired', 'publishing') then",
+    );
   });
 
   it('admits expired slots for deletion', () => {
     expect(functionBody(live)).toContain("'expired'");
+  });
+
+  it('admits a publishing slot, because the route clears the network items first', () => {
+    expect(functionBody(live)).toContain("'publishing'");
   });
 });

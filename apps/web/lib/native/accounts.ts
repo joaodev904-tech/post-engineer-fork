@@ -1,3 +1,4 @@
+import { nativeItemUrl } from './item-url';
 import { isNativeNetwork, isNativeStatus, isResyncable, parseNativeState, type NativeState } from './types';
 
 export interface NativeAccountState {
@@ -42,7 +43,7 @@ function stateOf(native: NativeState, accountId: string): NativeAccountState {
     accountId,
     status: native.status,
     publishAt: native.publishAt,
-    remoteUrl: native.remoteUrl ?? null,
+    remoteUrl: native.remoteUrl ?? nativeItemUrl(native.network, native.remoteId),
     outOfSyncReason: native.outOfSyncReason ?? null,
     canResync: canResyncOf(native.status, isResyncable(native)),
   };

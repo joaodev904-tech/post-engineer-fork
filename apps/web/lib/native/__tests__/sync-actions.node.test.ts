@@ -103,8 +103,9 @@ function harness(results: {
         return { ok: true, value: { status: 'scheduled', url: null } };
       },
     }),
-    saveOutcomes: async (slotId) => {
+    saveSlot: async (slotId) => {
       recording.saved.push(slotId);
+      await syncSlotDispatch(slotId);
     },
     clock: () => NOW,
   };
@@ -202,13 +203,15 @@ describe('cancelNativeOnSchedule', () => {
   });
 
   it('stops at the first slot it cannot clear', async () => {
-    harness({ remove: { ok: false, code: 'transient', message: 'Fanvue timed out' } });
+    const recording = harness({ remove: { ok: false, code: 'transient', message: 'Fanvue timed out' } });
     vi.mocked(loadNativeSyncSlotsOfSchedule).mockResolvedValue([slotOf('slot-1'), slotOf('slot-2')]);
 
     const response = await cancelNativeOnSchedule(ROUTE, 's1', 'user-1');
 
     expect(response?.status).toBe(409);
-    expect(syncSlotDispatch).not.toHaveBeenCalled();
+    expect(recording.saved).toEqual(['slot-1']);
+    expect(syncSlotDispatch).toHaveBeenCalledWith('slot-1');
+    expect(syncSlotDispatch).not.toHaveBeenCalledWith('slot-2');
   });
 
   it('walks every schedule of a persona', async () => {
@@ -323,7 +326,8 @@ describe('cancelNativeOnAccountDisconnect', () => {
       '[native] a scheduled item stayed on the network after the account was disconnected',
       expect.objectContaining({ slotId: 'slot-1', provider: 'youtube', accountId: 'acct-yt' }),
     );
-    expect(syncSlotDispatch).not.toHaveBeenCalled();
+    expect(syncSlotDispatch).toHaveBeenCalledWith('slot-1');
+    expect(syncSlotDispatch).toHaveBeenCalledWith('slot-2');
   });
 });
 

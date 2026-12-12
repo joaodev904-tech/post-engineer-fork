@@ -18,6 +18,7 @@ export interface SeedAccount {
   accountId: string;
   label: string;
   remoteId: string;
+  remoteUrl: string;
 }
 
 export interface NativeSeedScenario {
@@ -74,6 +75,7 @@ export const SEED_ACCOUNTS: readonly SeedAccount[] = [
     accountId: 'UC-e2e-native-youtube',
     label: 'E2E Native YouTube Channel',
     remoteId: 'ytNativeVideo1',
+    remoteUrl: 'https://www.youtube.com/watch?v=ytNativeVideo1',
   },
   {
     id: 'a11c0f00-0000-4000-8000-0000000e2f02',
@@ -81,6 +83,7 @@ export const SEED_ACCOUNTS: readonly SeedAccount[] = [
     accountId: 'page-e2e-native-facebook',
     label: 'E2E Native Facebook Page',
     remoteId: 'fbNativeVideo1',
+    remoteUrl: 'https://www.facebook.com/fbNativeVideo1',
   },
   {
     id: 'a11c0f00-0000-4000-8000-0000000e2f03',
@@ -88,6 +91,7 @@ export const SEED_ACCOUNTS: readonly SeedAccount[] = [
     accountId: 'creator-e2e-native-fanvue',
     label: 'E2E Native Fanvue Creator',
     remoteId: 'fanvueNativePost1',
+    remoteUrl: 'https://www.fanvue.com/posts/fanvueNativePost1',
   },
 ];
 
@@ -121,6 +125,8 @@ function accountIdsOf(provider: NativeSeedNetwork): string[] {
 const ACCESS_CHECK_LEAD_MS = 15 * MINUTE_MS;
 const CONFIRM_LEAD_MS = 5 * MINUTE_MS;
 
+const PUBLISHING_STATUS = 'publishing';
+
 function nativeNextEventAt(publishAt: string, now: Date): string {
   const publishAtMs = Date.parse(publishAt);
   const accessCheckAt = publishAtMs - ACCESS_CHECK_LEAD_MS;
@@ -128,7 +134,7 @@ function nativeNextEventAt(publishAt: string, now: Date): string {
   return new Date(Math.max(publishAtMs + CONFIRM_LEAD_MS, now.getTime())).toISOString();
 }
 
-function outcomeOf(account: SeedAccount, publishAt: string, now: Date, attempts = 0): Record<string, unknown> {
+function outcomeOf(account: SeedAccount, publishAt: string, now: Date, attempts = 1): Record<string, unknown> {
   return {
     provider: account.provider,
     accountId: account.accountId,
@@ -147,6 +153,7 @@ function outcomeOf(account: SeedAccount, publishAt: string, now: Date, attempts 
       publishAt,
       syncedVersion: 1,
       status: 'scheduled',
+      remoteUrl: account.remoteUrl,
     },
   };
 }
@@ -154,6 +161,32 @@ function outcomeOf(account: SeedAccount, publishAt: string, now: Date, attempts 
 interface SlotOverrides {
   scheduleId: string;
   outcomes: Record<string, unknown>[];
+}
+
+function timeOf(value: unknown): number | null {
+  if (typeof value !== 'string' || value === '') return null;
+  const parsed = Date.parse(value);
+  return Number.isNaN(parsed) ? null : parsed;
+}
+
+function holdOf(outcomes: readonly Record<string, unknown>[], slotAt: string): string | null {
+  let soonest: number | null = null;
+  for (const outcome of outcomes) {
+    if (outcome.status === 'published' || outcome.status === 'failed') continue;
+    const at = timeOf(outcome.nextEventAt) ?? timeOf(slotAt);
+    if (at === null) continue;
+    if (soonest === null || at < soonest) soonest = at;
+  }
+  return soonest === null ? null : new Date(soonest).toISOString();
+}
+
+function attemptsOf(outcomes: readonly Record<string, unknown>[]): number {
+  let most = 0;
+  for (const outcome of outcomes) {
+    const attempts = typeof outcome.attempts === 'number' ? outcome.attempts : 0;
+    if (attempts > most) most = attempts;
+  }
+  return most;
 }
 
 function mixedOutcomes(publishAt: string, now: Date): Record<string, unknown>[] {
@@ -184,12 +217,13 @@ function slotBody(
   publishAt: string,
   overrides?: SlotOverrides,
 ): SeedInsert<'scheduled_posts'> {
+  const outcomes = overrides?.outcomes ?? SEED_ACCOUNTS.map((account) => outcomeOf(account, publishAt, now));
   return {
     id,
     user_id: userId,
     schedule_id: overrides?.scheduleId ?? SEED_SCHEDULE_ID,
     slot_at: slotAt,
-    status: 'ready',
+    status: PUBLISHING_STATUS,
     title: SLOT_TITLE,
     description: SLOT_DESCRIPTION,
     media_kind: 'upload',
@@ -197,11 +231,11 @@ function slotBody(
     media_content_type: 'video/mp4',
     youtube_tags: ['e2e', 'native'],
     youtube_privacy: 'private',
-    publish_attempts: 0,
-    publish_not_before: null,
+    publish_attempts: attemptsOf(outcomes),
+    publish_not_before: holdOf(outcomes, slotAt),
     media_expires_at: null,
     dispatch_at: null,
-    publish_outcomes: overrides?.outcomes ?? SEED_ACCOUNTS.map((account) => outcomeOf(account, publishAt, now)),
+    publish_outcomes: outcomes,
   };
 }
 
@@ -338,7 +372,13 @@ export function keeperSlotRow(userId: string, now: Date): SeedRowOf<'scheduled_p
   return {
     table: 'scheduled_posts',
     onConflict: 'id',
-    body: { ...slotBody(SEED_KEEPER_SLOT_ID, userId, now, slotAt, slotAt), publish_outcomes: [] },
+    body: {
+      ...slotBody(SEED_KEEPER_SLOT_ID, userId, now, slotAt, slotAt),
+      status: 'ready',
+      publish_attempts: 0,
+      publish_not_before: null,
+      publish_outcomes: [],
+    },
   };
 }
 

@@ -129,6 +129,7 @@ const StatusSlotSchema = z.object({
   media: SlotMediaSchema.nullable().optional(),
   userNotices: z.array(PublishUserNoticeSchema).optional(),
   providerFailures: z.array(PublishProviderFailureSchema).optional(),
+  nativeWaiting: z.boolean().optional(),
 });
 
 export const ListPostsResponseSchema = z.object({

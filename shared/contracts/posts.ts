@@ -67,6 +67,8 @@ const SlotPostSchema = z.object({
   media: SlotMediaSchema.nullable().optional(),
   customThumbnailUrl: z.string().nullable().optional(),
   retry: z.enum(['available', 'media_expired']).nullable(),
+  nativeWaiting: z.boolean().optional(),
+  mutable: z.boolean().optional(),
   dispatch: SlotDispatchSchema.optional(),
 });
 

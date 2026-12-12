@@ -7,7 +7,7 @@ import { validateScheduleWindow } from '@/lib/schedule-window';
 import { hasExplicitOffset } from '@/lib/timezone';
 import { checkFirstComment } from '@/lib/contracts/first-comment';
 import { isCommentProvider } from '@/lib/contracts/providers';
-import { isSlotMutable } from '@/lib/contracts/slot-lifecycle';
+import { isNativeWaitingSlot, isSlotMutableWithNative } from '@/lib/native/waiting';
 import { logger } from '@/lib/logger';
 import { withApiErrorReporting, resolveReportingUserId } from '@/lib/api-error-reporting';
 import { assertAccessActive } from '@/lib/access';
@@ -19,6 +19,17 @@ import { seedNativeSlot } from '@/lib/native/seed-wiring';
 import { cancelNativeOnSlot, syncNativeOnEdit, type NativeEditRequest } from '@/lib/native/sync-actions';
 import { loadOwnedSlot, validateOwnedSlotPlan, type OwnedSlot, type SlotRouteContext } from './owned-slot';
 import { openSlotRequest } from './slot-session';
+
+function mutableNow(slot: { status: string; publish_not_before: string | null; publish_outcomes: unknown }): boolean {
+  return isSlotMutableWithNative(
+    { status: slot.status, publishNotBefore: slot.publish_not_before, outcomes: toOutcomeRows(slot.publish_outcomes) },
+    new Date(),
+  );
+}
+
+function toOutcomeRows(raw: unknown): readonly unknown[] {
+  return Array.isArray(raw) ? raw : [];
+}
 
 function notDeletable(status: string): NextResponse {
   return apiErrorResponse(
@@ -64,7 +75,7 @@ async function deleteHandler(
   if ('error' in owned) return owned.error;
   const slot = owned.slot;
 
-  if (!isSlotMutable(slot.status)) {
+  if (!mutableNow(slot)) {
     return notDeletable(slot.status);
   }
 
@@ -177,11 +188,15 @@ type SlotUpdatePatch = {
   publish_not_before?: null;
 };
 
-type PatchableStatus = 'awaiting_approval' | 'failed' | 'expired' | 'ready';
+type PatchableStatus = 'awaiting_approval' | 'failed' | 'expired' | 'ready' | 'publishing';
 
-function patchAllowedStatuses(status: string): PatchableStatus[] {
+function patchAllowedStatuses(slot: OwnedSlot['slot']): PatchableStatus[] {
+  const { status } = slot;
   if (status === 'awaiting_approval') return ['awaiting_approval'];
   if (status === 'failed' || status === 'expired') return [status];
+  if (isNativeWaitingSlot({ status, publishNotBefore: slot.publish_not_before, outcomes: toOutcomeRows(slot.publish_outcomes) }, new Date())) {
+    return ['publishing'];
+  }
   return ['ready'];
 }
 
@@ -242,7 +257,7 @@ async function updateSlotPatch(
     .update(patch)
     .eq('id', owned.slot.id)
     .eq('user_id', userId)
-    .in('status', patchAllowedStatuses(owned.slot.status))
+    .in('status', patchAllowedStatuses(owned.slot))
     .select('id')
     .single();
   if (updateError) {
@@ -386,7 +401,7 @@ async function patchHandler(
   if ('error' in owned) return owned.error;
   const { slot } = owned;
 
-  if (!isSlotMutable(slot.status)) {
+  if (!mutableNow(slot)) {
     return apiErrorResponse(409, 'This slot cannot be edited in its current state.', {
       route: 'PATCH /api/schedule/slots',
       metadata: { status: slot.status },

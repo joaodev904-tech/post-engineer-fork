@@ -364,6 +364,8 @@ export interface SlotDetailPayload {
     media: SlotMedia | null;
     customThumbnailUrl: string | null;
     retry: 'available' | 'media_expired' | null;
+    nativeWaiting?: boolean;
+    mutable?: boolean;
     dispatch?: { scheduled: boolean };
   };
   schedule: {

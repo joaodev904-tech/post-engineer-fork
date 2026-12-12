@@ -327,6 +327,20 @@ function alarmNextEvent(
   return new Date(Math.min(...candidates));
 }
 
+export function soonestEventAt(
+  outcomes: readonly AccountOutcome[],
+  slotAt: string | null,
+  now: Date,
+): Date | null {
+  let soonest: number | null = null;
+  for (const outcome of outcomes) {
+    const next = nextEventAtOf(outcome, slotAt, now);
+    if (next === null) continue;
+    if (soonest === null || next.getTime() < soonest) soonest = next.getTime();
+  }
+  return soonest === null ? null : new Date(soonest);
+}
+
 export function nextEventAtOf(
   outcome: AccountOutcome,
   slotAt: string | null,

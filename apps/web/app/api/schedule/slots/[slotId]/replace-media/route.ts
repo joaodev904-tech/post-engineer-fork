@@ -9,6 +9,7 @@ import { assertAccessActive } from '@/lib/access';
 import { logger } from '@/lib/logger';
 import { syncSlotDispatch } from '@/lib/dispatch/dispatch';
 import { clearNativeOnReupload } from '@/lib/native/sync-actions';
+import { isNativeWaitingSlot } from '@/lib/native/waiting';
 import { createSupabaseVideoUploadStore } from '@/lib/videos/signed-upload';
 import { SCHEDULED_UPLOAD_EXPIRY_MS } from '@/lib/videos/upload-expiry';
 import { ExistingMediaError, loadReadyVideoUpload } from '@/app/api/media/publish-existing/media-resolve';
@@ -151,7 +152,16 @@ async function postHandler(request: Request, context: SlotRouteContext): Promise
   const { slot } = owned;
   const currentStatus = slot.status;
   const replaceable = canStartOperation('replaceMedia', currentStatus);
-  if (!replaceable) {
+  const nativeWaiting =
+    isNativeWaitingSlot(
+      {
+        status: slot.status,
+        publishNotBefore: slot.publish_not_before,
+        outcomes: Array.isArray(slot.publish_outcomes) ? slot.publish_outcomes : [],
+      },
+      new Date(),
+    );
+  if (!replaceable || (currentStatus === 'publishing' && !nativeWaiting)) {
     return apiErrorResponse(409, formatErrorMessage(ERROR_CODES.SLOT_NOT_REPLACEABLE), {
       route: ROUTE,
       code: ERROR_CODES.SLOT_NOT_REPLACEABLE,

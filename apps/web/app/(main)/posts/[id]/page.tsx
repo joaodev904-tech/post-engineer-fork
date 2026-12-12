@@ -77,6 +77,8 @@ export default function PostDetailPage() {
   }, [slot?.status]);
   const personaMissing =
     slotDetail !== null && slotDetail !== undefined && slotDetail.schedule.personaId === null;
+  const detailStatus = slotDisplayStatus(slot?.status ?? 'ready', hasAccess, slot?.nativeWaiting === true);
+  const canEditHeader = slot !== null && (slot.nativeWaiting === true || EDITABLE_STATUSES.includes(slot.status));
   const personaName = slotDetail?.persona?.name
     ?? (personaMissing ? t('posts.noPersona') : t('posts.personaFallback'));
 
@@ -94,9 +96,9 @@ export default function PostDetailPage() {
     <div className="mx-auto max-w-6xl">
       <DetailHeader
         title={personaName}
-        canEdit={slot?.status === 'ready' || slot?.status === 'failed' || slot?.status === 'expired'}
-        statusLabel={t(STATUS_KEY[slotDisplayStatus(slot?.status ?? 'ready', hasAccess)] ?? 'posts.statusScheduled')}
-        statusStyle={STATUS_STYLE[slotDisplayStatus(slot?.status ?? 'ready', hasAccess)] ?? STATUS_STYLE.ready}
+        canEdit={canEditHeader}
+        statusLabel={t(STATUS_KEY[detailStatus] ?? 'posts.statusScheduled')}
+        statusStyle={STATUS_STYLE[detailStatus] ?? STATUS_STYLE.ready}
         celebrating={celebrating}
         statusDetail={slot?.publishedAt ? `${t('posts.publishedAtLabel')} ${new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(slot.publishedAt))}` : null}
       />
@@ -119,7 +121,7 @@ export default function PostDetailPage() {
           providers={slotDetail.schedule.providers}
           nativeAccounts={slotDetail.nativeAccounts}
           personaName={personaName}
-          statusLabel={t(STATUS_KEY[slotDisplayStatus(slot.status, hasAccess)] ?? 'posts.statusScheduled')}
+          statusLabel={t(STATUS_KEY[detailStatus] ?? 'posts.statusScheduled')}
         />
       )}
     </div>
@@ -274,6 +276,7 @@ function slotMediaNode(slot: SlotDetailPayload['slot'], publishLinks: PublishLin
   return <PublishedEmbed links={publishLinks} thumbnailUrl={slot.customThumbnailUrl} />;
 }
 
+const EDITABLE_STATUSES: readonly string[] = ['ready', 'failed', 'expired'];
 const EMPTY_DAILY_METRICS: SlotDetailPayload['dailyMetrics'] = [];
 const EMPTY_LIVE: SlotDetailPayload['live'] = [];
 const EMPTY_PROVIDERS: readonly string[] = [];
@@ -332,10 +335,7 @@ export const SlotDetail = ({
     return () => document.removeEventListener('post:edit-request', openEditor);
   }, []);
 
-  const canEdit =
-    slot.status === 'ready' || slot.status === 'failed' || slot.status === 'expired';
-  const canDelete =
-    slot.status === 'ready' || slot.status === 'failed' || slot.status === 'expired' || slot.status === 'awaiting_approval';
+  const canDelete = slot.mutable === true;
   const mutationError = deleteSlot.isError ? deleteSlot.error?.message : null;
 
   const handleDelete = (): void => {
@@ -458,7 +458,7 @@ export const SlotDetail = ({
         </p>
       )}
 
-      {(canEdit || canDelete) && (
+      {canDelete && (
         <div className="mt-8 flex flex-wrap items-center gap-2 border-t border-line pt-6">
           {canDelete && (
             <button

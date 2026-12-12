@@ -27,6 +27,7 @@ export interface SlotRow {
   schedule_id: string;
   slot_at: string;
   status: ScheduledPostStatus;
+  nativeWaiting?: boolean;
   pipeline_status?: string | null;
   title: string | null;
   description?: string | null;
@@ -45,12 +46,17 @@ interface ScheduleStatusPayload {
   awaitingCount?: number;
 }
 
+function displayStatusOf(row: SlotRow): ScheduledPostStatus {
+  if (row.nativeWaiting === true && row.status === 'publishing') return 'ready';
+  return row.status;
+}
+
 export function mapSlot(row: SlotRow): ScheduledSlot {
   return {
     id: row.id,
     scheduleId: row.schedule_id,
     slotAt: row.slot_at,
-    status: row.status,
+    status: displayStatusOf(row),
     pipelineStatus: row.pipeline_status ?? null,
     title: row.title,
     description: row.description ?? null,

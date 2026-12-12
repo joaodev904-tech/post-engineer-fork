@@ -41,6 +41,16 @@ describe('mapSlot', () => {
     expect(mapSlot(row()).pipelineStatus).toBeNull();
   });
 
+  it('reads a slot that only waits on the network as scheduled, not as publishing', () => {
+    const mapped = mapSlot(row({ status: 'publishing', nativeWaiting: true }));
+    expect(mapped.status).toBe('ready');
+  });
+
+  it('keeps a slot that is publishing right now as publishing', () => {
+    expect(mapSlot(row({ status: 'publishing' })).status).toBe('publishing');
+    expect(mapSlot(row({ status: 'publishing', nativeWaiting: false })).status).toBe('publishing');
+  });
+
   it('narrows malformed media to null instead of passing it through', () => {
     const mapped = mapSlot(row({ media: { kind: 'bogus', url: null, contentType: null } as never }));
 

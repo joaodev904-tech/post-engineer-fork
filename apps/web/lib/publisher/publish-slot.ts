@@ -27,7 +27,7 @@ import {
   DISPATCH_HOPS_EXHAUSTED_MESSAGE,
   failPendingOutcomes,
   nextDelaySeconds,
-  nextEventAtOf,
+  soonestEventAt,
 } from '@/lib/publisher/outcomes';
 import { isSeededOutcome } from '@/lib/native/seed';
 import { nativeWaiting } from '@/lib/publisher/native-accounts';
@@ -130,13 +130,8 @@ function soonestRetry(outcomes: AccountOutcome[], now: Date): string {
 }
 
 function soonestEvent(outcomes: AccountOutcome[], slotAt: string | null, now: Date): string | null {
-  let soonest: number | null = null;
-  for (const outcome of outcomes) {
-    const next = nextEventAtOf(outcome, slotAt, now);
-    if (next === null) continue;
-    if (soonest === null || next.getTime() < soonest) soonest = next.getTime();
-  }
-  return soonest === null ? null : new Date(soonest).toISOString();
+  const at = soonestEventAt(outcomes, slotAt, now);
+  return at === null ? null : at.toISOString();
 }
 
 interface PlanFailure {
