@@ -5,8 +5,8 @@ import {
 } from '@/lib/native/facebook';
 import { deleteFanvueScheduled, readFanvueScheduledStatus, updateFanvueScheduled } from '@/lib/native/fanvue';
 import { resolveNativeToken } from '@/lib/native/token-lookup';
+import { nativeItemUrl } from '@/lib/native/item-url';
 import {
-  YOUTUBE_WATCH_URL,
   deleteYoutubeScheduled,
   readYoutubeScheduledStatus,
   setYoutubeScheduledThumbnail,
@@ -17,8 +17,6 @@ import { canDeleteRemote, type NativeFailureCode, type NativeNetwork, type Nativ
 import { redactCredentialFragments } from '@/lib/scrub';
 
 const MESSAGE_MAX_CHARS = 200;
-const FACEBOOK_ITEM_URL = 'https://www.facebook.com/';
-const FANVUE_ITEM_URL = 'https://www.fanvue.com/posts/';
 
 export interface NativeTarget {
   network: NativeNetwork;
@@ -56,12 +54,6 @@ export interface NativeAdapterDeps {
   resolveToken?: NativeTokenResolver;
   fetchImpl?: typeof fetch;
 }
-
-const ITEM_URL: Record<NativeNetwork, (remoteId: string) => string> = {
-  youtube: (remoteId) => YOUTUBE_WATCH_URL + encodeURIComponent(remoteId),
-  facebook: (remoteId) => FACEBOOK_ITEM_URL + encodeURIComponent(remoteId),
-  fanvue: (remoteId) => FANVUE_ITEM_URL + encodeURIComponent(remoteId),
-};
 
 function failure<T>(code: NativeFailureCode, text: string): NativeResult<T> {
   return { ok: false, code, message: redactCredentialFragments(text).slice(0, MESSAGE_MAX_CHARS) };
@@ -105,7 +97,7 @@ function fanvueText(edit: NativeEdit): string | undefined {
 const youtubeAdapter = (deps: NativeAdapterDeps): NativeAdapter => ({
   network: 'youtube',
   canDeleteRemote: canDeleteRemote('youtube'),
-  remoteUrl: (target) => ITEM_URL.youtube(target.remoteId),
+  remoteUrl: (target) => nativeItemUrl('youtube', target.remoteId),
   async update(target, edit, now) {
     const token = await tokenFor('youtube', target, deps);
     if (tokenFailed(token)) return token;
@@ -160,7 +152,7 @@ const youtubeAdapter = (deps: NativeAdapterDeps): NativeAdapter => ({
 const facebookAdapter = (deps: NativeAdapterDeps): NativeAdapter => ({
   network: 'facebook',
   canDeleteRemote: canDeleteRemote('facebook'),
-  remoteUrl: (target) => ITEM_URL.facebook(target.remoteId),
+  remoteUrl: (target) => nativeItemUrl('facebook', target.remoteId),
   async update(target, edit, now) {
     if (edit.publishAt === undefined || edit.description === undefined) {
       return failure('unsupported', 'Facebook has no way to reschedule a post without rewriting its text');
@@ -229,7 +221,7 @@ async function fanvuePublishAtOf(
 const fanvueAdapter = (deps: NativeAdapterDeps): NativeAdapter => ({
   network: 'fanvue',
   canDeleteRemote: canDeleteRemote('fanvue'),
-  remoteUrl: (target) => ITEM_URL.fanvue(target.remoteId),
+  remoteUrl: (target) => nativeItemUrl('fanvue', target.remoteId),
   async update(target, edit, now) {
     const token = await tokenFor('fanvue', target, deps);
     if (tokenFailed(token)) return token;

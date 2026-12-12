@@ -37,11 +37,18 @@ describe('nativeAccountStates', () => {
         accountId: 'acct-1',
         status: 'scheduled',
         publishAt: '2026-12-11T18:00:00.000Z',
-        remoteUrl: null,
+        remoteUrl: 'https://www.youtube.com/watch?v=vid-1',
         outOfSyncReason: null,
         canResync: false,
       },
     ]);
+  });
+
+  it('builds the item link from the stored id when the network returned none', () => {
+    const [state] = nativeAccountStates([
+      outcome({ provider: 'facebook', accountId: 'page-1' }, { network: 'facebook', remoteId: '1_2', remoteUrl: undefined }),
+    ]);
+    expect(state?.remoteUrl).toBe('https://www.facebook.com/1_2');
   });
 
   it('offers a resync only for an out-of-sync account the network lets us delete', () => {

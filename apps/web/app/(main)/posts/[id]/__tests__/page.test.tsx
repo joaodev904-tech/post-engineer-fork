@@ -120,6 +120,8 @@ const SLOT_SCHEDULE = {
   publishMode: 'scheduled',
 };
 
+const MUTABLE_STATUSES = ['ready', 'awaiting_approval', 'failed', 'expired'];
+
 function slotPayload(
   overrides: Record<string, unknown> = {},
   topOverrides: Record<string, unknown> = {},
@@ -141,6 +143,8 @@ function slotPayload(
       commentWarnings: [],
       postUrl: null,
       retry: null,
+      nativeWaiting: false,
+      mutable: MUTABLE_STATUSES.includes(String(overrides.status ?? 'ready')),
       ...overrides,
     },
     schedule: SLOT_SCHEDULE,

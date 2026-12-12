@@ -80,7 +80,7 @@ function slotOf(overrides: Partial<NativeSyncSlot> = {}): NativeSyncSlot {
 interface Recording {
   updates: Array<{ target: NativeTarget; edit: NativeEdit; now: Date }>;
   removes: NativeTarget[];
-  saved: Array<{ slotId: string; outcomes: AccountOutcome[] }>;
+  saved: Array<{ slotId: string; outcomes: AccountOutcome[]; publishNotBefore: string | null }>;
 }
 
 function failure<T>(code: NativeFailureCode, message = `the network said ${code}`): NativeResult<T> {
@@ -115,8 +115,8 @@ function harness(options: {
     recording,
     deps: {
       adapter,
-      saveOutcomes: async (slotId, outcomes) => {
-        recording.saved.push({ slotId, outcomes: structuredClone(outcomes) });
+      saveSlot: async (slotId, outcomes, publishNotBefore) => {
+        recording.saved.push({ slotId, outcomes: structuredClone(outcomes), publishNotBefore });
       },
       clock: () => options.clock ?? NOW,
     },
@@ -471,6 +471,27 @@ describe('resyncNativeAccount', () => {
     expect(recording.saved).toHaveLength(1);
   });
 
+  it('clears the held publish time so the upload runs now, not at the old access check', async () => {
+    const slot = slotOf({
+      publishNotBefore: '2026-12-20T17:45:00.000Z',
+      outcomes: [outcomeOf('youtube', 'acct-yt', { remoteId: 'vid-1', status: 'out_of_sync' })],
+    });
+    const { deps, recording } = harness();
+
+    await resyncNativeAccount({ slot, provider: 'youtube', accountId: 'acct-yt' }, deps);
+
+    expect(recording.saved[0]?.publishNotBefore).toBe(NOW.toISOString());
+  });
+
+  it('remembers the item link when a refused delete leaves the account out of sync', async () => {
+    const slot = slotOf({ outcomes: [outcomeOf('facebook', 'acct-fb', { network: 'facebook', remoteId: '1_2', status: 'out_of_sync' })] });
+    const { deps } = harness({ remove: failure('transient', 'Facebook timed out') });
+
+    await resyncNativeAccount({ slot, provider: 'facebook', accountId: 'acct-fb' }, deps);
+
+    expect(nativeAt(slot).remoteUrl).toBe('https://www.facebook.com/1_2');
+  });
+
   it('refuses an account that has nothing scheduled on that network', async () => {
     const slot = slotOf();
     const { deps } = harness();
@@ -584,17 +605,17 @@ describe('cancelNativeAccount', () => {
 
 describe('the native sync store seam', () => {
   it('never saves when there was nothing to do', async () => {
-    const saveOutcomes = vi.fn();
+    const saveSlot = vi.fn();
     const slot = slotOf({ outcomes: [] });
     const deps: NativeSyncDeps = {
       adapter: () => {
         throw new Error('no adapter expected');
       },
-      saveOutcomes,
+      saveSlot,
       clock: () => NOW,
     };
     expect(await syncNativeEdit({ slot, edit: { title: 'x' } }, deps)).toEqual({ ok: true, outOfSync: [] });
     expect(await cancelNativeForSlot({ slot }, deps)).toEqual({ ok: true, removed: [] });
-    expect(saveOutcomes).not.toHaveBeenCalled();
+    expect(saveSlot).not.toHaveBeenCalled();
   });
 });

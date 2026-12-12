@@ -1,6 +1,7 @@
 import 'server-only';
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { syncSlotDispatch } from '@/lib/dispatch/dispatch';
 import { getNativeAdapter } from '@/lib/native/adapter';
 import type { NativeSyncDeps, NativeSyncSlot, NativeOutcome } from '@/lib/native/sync';
 import { createPublisherStore } from '@/lib/publisher/store';
@@ -121,7 +122,10 @@ export function nativeSyncDeps(): NativeSyncDeps {
   const store = createPublisherStore(createSupabaseServiceClient());
   return {
     adapter: (network) => getNativeAdapter(network),
-    saveOutcomes: (slotId, outcomes) => store.updateSlot(slotId, { publish_outcomes: outcomes }),
+    async saveSlot(slotId, outcomes, publishNotBefore) {
+      await store.updateSlot(slotId, { publish_outcomes: outcomes, publish_not_before: publishNotBefore });
+      await syncSlotDispatch(slotId);
+    },
     clock: () => new Date(),
   };
 }

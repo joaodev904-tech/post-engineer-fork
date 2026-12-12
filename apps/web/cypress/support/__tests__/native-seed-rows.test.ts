@@ -3,6 +3,7 @@ import { SCHEDULE_ACCOUNT_COLUMNS } from '@/lib/contracts/providers';
 import { seedSlotOutcomes } from '@/lib/native/seed';
 import { nativeEventTimes } from '@/lib/native/types';
 import { applyNativeUpload } from '@/lib/publisher/native-accounts';
+import { isNativeWaitingSlot, isSlotMutableWithNative } from '@/lib/native/waiting';
 import { blankOutcome, nextEventAtOf } from '@/lib/publisher/outcomes';
 import { loadOutcomes } from '@/lib/publisher/types';
 import {
@@ -100,13 +101,14 @@ describe('native E2E seed rows', () => {
     expect(spy.mock.calls[0]?.[0].expiry_date).toBe(NOW.getTime() + 365 * 24 * 60 * 60 * 1000);
   });
 
-  it('seeds a ready slot whose native outcomes point at the three fake items', () => {
+  it('seeds the slot the publisher leaves after the native upload', () => {
     const row = scenarioSlotRow({ userId: USER_ID, now: NOW, scenario: 'edit', encrypt });
     expect(row.table).toBe('scheduled_posts');
     expect(row.body).toMatchObject({
       schedule_id: SEED_SCHEDULE_ID,
       user_id: USER_ID,
-      status: 'ready',
+      status: 'publishing',
+      publish_attempts: 1,
       media_kind: 'upload',
       media_ref: `e2e-native/${seedScenarioOf('edit').slotId}.mp4`,
       youtube_tags: ['e2e', 'native'],
@@ -127,8 +129,31 @@ describe('native E2E seed rows', () => {
         publishAt: new Date(NOW.getTime() + SEED_SLOT_LEAD_MS).toISOString(),
         syncedVersion: 1,
         status: 'scheduled',
+        remoteUrl: 'https://www.youtube.com/watch?v=ytNativeVideo1',
       },
     });
+  });
+
+  it('holds the slot at the access check the publisher would arm, and keeps it editable there', () => {
+    const body = scenarioSlotRow({ userId: USER_ID, now: NOW, scenario: 'edit', encrypt }).body;
+    const times = nativeEventTimes(new Date(NOW.getTime() + SEED_SLOT_LEAD_MS).toISOString(), NOW);
+    expect(body.publish_not_before).toBe(times?.accessCheckAt.toISOString());
+
+    const slot = {
+      status: String(body.status),
+      publishNotBefore: body.publish_not_before,
+      outcomes: outcomesOf(body),
+    };
+    expect(isNativeWaitingSlot(slot, NOW)).toBe(true);
+    expect(isSlotMutableWithNative(slot, NOW)).toBe(true);
+  });
+
+  it('keeps a slot a live claim is publishing immutable, as the routes do', () => {
+    const body = scenarioSlotRow({ userId: USER_ID, now: NOW, scenario: 'access-lapse', encrypt }).body;
+    const claimed = { ...body, publish_not_before: new Date(NOW.getTime() + 6 * 60_000).toISOString() };
+    const slot = { status: String(claimed.status), publishNotBefore: claimed.publish_not_before, outcomes: outcomesOf(claimed) };
+    expect(isNativeWaitingSlot(slot, NOW)).toBe(false);
+    expect(isSlotMutableWithNative(slot, NOW)).toBe(false);
   });
 
   it('puts the freeze slot ninety seconds from its network publish time inside a far slot', () => {
@@ -267,7 +292,8 @@ describe('native E2E seed rows', () => {
     const row = scenarioSlotRow({ userId: USER_ID, now: NOW, scenario: 'mixed', encrypt });
     const slotAt = new Date(NOW.getTime() + SEED_MIXED_LEAD_MS).toISOString();
 
-    expect(row.body).toMatchObject({ schedule_id: SEED_MIXED_SCHEDULE_ID, slot_at: slotAt, status: 'ready' });
+    expect(row.body).toMatchObject({ schedule_id: SEED_MIXED_SCHEDULE_ID, slot_at: slotAt, status: 'publishing' });
+    expect(row.body.publish_not_before).toBe(slotAt);
     const outcomes = outcomesOf(row.body);
     expect(outcomes.map((outcome) => outcome.provider)).toEqual(['youtube', SEED_MIXED_ACCOUNT.provider]);
     expect(outcomes[1]).toMatchObject({

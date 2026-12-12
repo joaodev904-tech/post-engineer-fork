@@ -1,4 +1,5 @@
 import { PROVIDER_LABELS } from '@/lib/account-options';
+import { nativeItemUrl } from '@/lib/native/item-url';
 import { planNative } from '@/lib/native/plan';
 import { isNativeNetwork } from '@/lib/native/types';
 import type { NativeNetwork } from '@/lib/native/types';
@@ -61,14 +62,13 @@ export function applyNativeUpload(outcome: AccountOutcome, input: NativeUploadIn
     failOutcome(outcome, `${label} returned no id for the scheduled post`, 'publish_rejected', input.now);
     return;
   }
-  const remoteUrl = nativeRemoteUrlOf(input.source);
   outcome.native = {
     network: input.network,
     remoteId,
     publishAt: input.publishAt.toISOString(),
     syncedVersion: 1,
     status: NATIVE_SCHEDULED_STATUS,
-    ...(remoteUrl === null ? {} : { remoteUrl }),
+    remoteUrl: nativeRemoteUrlOf(input.source) ?? nativeItemUrl(input.network, remoteId),
   };
   outcome.status = NATIVE_SCHEDULED_STATUS;
   outcome.code = null;

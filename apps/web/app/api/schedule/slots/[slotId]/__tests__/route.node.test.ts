@@ -52,6 +52,54 @@ import { createSupabaseServerClient } from '@/lib/supabase/server';
 
 const USER_ID = 'user-1';
 
+const PUBLISH_AT = '2099-01-01T18:00:00.000Z';
+const ACCESS_CHECK_AT = '2099-01-01T17:45:00.000Z';
+
+function nativeOutcome(): Record<string, unknown> {
+  return {
+    provider: 'youtube',
+    accountId: 'UC1',
+    video: 'clip.mp4',
+    status: 'scheduled',
+    attempts: 1,
+    code: null,
+    requiresUser: false,
+    notice: null,
+    error: null,
+    retryAt: null,
+    nextEventAt: ACCESS_CHECK_AT,
+    native: {
+      network: 'youtube',
+      remoteId: 'vid-1',
+      publishAt: PUBLISH_AT,
+      syncedVersion: 1,
+      status: 'scheduled',
+    },
+  };
+}
+
+function nativeWaitingSlot(extra: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    id: 'slot-1',
+    schedule_id: 's1',
+    status: 'publishing',
+    slot_at: PUBLISH_AT,
+    title: 'T',
+    publish_not_before: ACCESS_CHECK_AT,
+    publish_outcomes: [nativeOutcome()],
+    ...extra,
+  };
+}
+
+function liveClaimSlot(extra: Record<string, unknown> = {}): Record<string, unknown> {
+  const due = { ...nativeOutcome(), nextEventAt: '2099-01-01T17:59:00.000Z' };
+  return nativeWaitingSlot({
+    publish_not_before: '2099-01-01T18:06:00.000Z',
+    publish_outcomes: [due],
+    ...extra,
+  });
+}
+
 const SLOT_ID = '872827cb-6345-45b8-8153-60924092a648';
 const BATCH_ID = 'aad196b2-380d-560d-a506-d6ee93c980ae';
 
@@ -345,20 +393,37 @@ describe('DELETE /api/schedule/slots/[slotId]', () => {
     );
   });
 
-  it('returns 409 for a slot mid-flight (publishing)', async () => {
-    for (const status of ['publishing']) {
-      const client = mockSlotsClient({
-        slot: { id: 'slot-1', schedule_id: 's1', status, title: 'T' },
-        schedule: { id: 's1', user_id: USER_ID, persona_id: null, providers: ['youtube'], youtube_account_ids: ['UC1'], pinterest_board_id: null },
-      });
-      mockAuth();
-      vi.mocked(createSupabaseServiceClient).mockReturnValue(client as never);
+  it('returns 409 for a slot a live claim is publishing right now', async () => {
+    const client = mockSlotsClient({
+      slot: liveClaimSlot(),
+      schedule: { id: 's1', user_id: USER_ID, persona_id: null, providers: ['youtube'], youtube_account_ids: ['UC1'], pinterest_board_id: null },
+    });
+    mockAuth();
+    vi.mocked(createSupabaseServiceClient).mockReturnValue(client as never);
 
-      const response = await deleteSlot(SLOT_ID);
+    const response = await deleteSlot(SLOT_ID);
 
-      expect(response.status).toBe(409);
-      expect(client.calls.some((c) => c.op === 'delete')).toBe(false);
-    }
+    expect(response.status).toBe(409);
+    expect(cancelNativeOnSlot).not.toHaveBeenCalled();
+    expect(client.rpc).not.toHaveBeenCalled();
+    expect(client.calls.some((c) => c.op === 'delete')).toBe(false);
+  });
+
+  it('deletes a slot that only waits on the network and takes its items off the networks', async () => {
+    const client = mockSlotsClient({
+      slot: nativeWaitingSlot(),
+      schedule: { id: 's1', user_id: USER_ID, persona_id: null, providers: ['youtube'], youtube_account_ids: ['UC1'], pinterest_board_id: null },
+      rpcResult: 'deleted',
+    });
+    mockAuth();
+    vi.mocked(createSupabaseServiceClient).mockReturnValue(client as never);
+
+    const response = await deleteSlot(SLOT_ID);
+
+    expect(response.status).toBe(200);
+    expect(cancelNativeOnSlot).toHaveBeenCalledWith('DELETE /api/schedule/slots', 'slot-1', USER_ID);
+    expect(client.rpc).toHaveBeenCalledWith('delete_slot_if_not_last', { p_slot_id: 'slot-1', p_user_id: USER_ID });
+    expect(syncSlotDispatch).toHaveBeenCalledWith('slot-1');
   });
 
   it('deletes an awaiting_approval slot owned by the user', async () => {
@@ -972,6 +1037,42 @@ describe('PATCH /api/schedule/slots/[slotId]', () => {
       expect(response.status).toBe(409);
       expect(client.calls.some((c) => c.op === 'update')).toBe(false);
     });
+  });
+
+  it('edits a slot that only waits on the network, and only accepts the publishing row', async () => {
+    const client = mockSlotsClient({
+      slot: nativeWaitingSlot({ media_kind: 'upload', media_ref: 'upload-1', description: 'D', youtube_tags: null, youtube_privacy: null }),
+      schedule: { id: 's1', user_id: USER_ID, persona_id: null, providers: ['youtube'], youtube_account_ids: ['UC1'], pinterest_board_id: null },
+    });
+    mockAuth();
+    vi.mocked(createSupabaseServiceClient).mockReturnValue(client as never);
+
+    const response = await patchSlot(SLOT_ID, { title: 'Novo tema' });
+
+    expect(response.status).toBe(200);
+    expect(syncNativeOnEdit).toHaveBeenCalledWith('PATCH /api/schedule/slots', 'slot-1', USER_ID, {
+      title: 'Novo tema',
+    });
+    const updateCall = client.calls.find((c) => c.op === 'update');
+    expect(updateCall?.args?.[0]).toEqual({ title: 'Novo tema' });
+    const inCall = client.calls.find((c) => c.op === 'in');
+    expect(inCall?.args?.[1]).toEqual(['publishing']);
+    expect(syncSlotDispatch).not.toHaveBeenCalled();
+  });
+
+  it('returns 409 when editing a slot a live claim is publishing right now', async () => {
+    const client = mockSlotsClient({
+      slot: liveClaimSlot({ media_kind: 'upload', media_ref: 'upload-1', description: 'D' }),
+      schedule: { id: 's1', user_id: USER_ID, persona_id: null, providers: ['youtube'], youtube_account_ids: ['UC1'], pinterest_board_id: null },
+    });
+    mockAuth();
+    vi.mocked(createSupabaseServiceClient).mockReturnValue(client as never);
+
+    const response = await patchSlot(SLOT_ID, { title: 'Novo tema' });
+
+    expect(response.status).toBe(409);
+    expect(syncNativeOnEdit).not.toHaveBeenCalled();
+    expect(client.calls.some((c) => c.op === 'update')).toBe(false);
   });
 
   it('returns 409 when the slot dispatches between the status check and the update', async () => {
@@ -1726,7 +1827,7 @@ describe('slot id normalization', () => {
       client.calls
         .filter((c) => c.table === 'scheduled_posts' && c.op === 'select')
         .map((c) => c.args),
-    ).toEqual([['id, schedule_id, slot_at, status, title, description, error, published_at, publish_outcomes, prompt_version_id, media_kind, media_ref, media_content_type, first_comment, media_expires_at, thumbnail_upload_id, script_id, dispatch_set_at']]);
+    ).toEqual([['id, schedule_id, slot_at, status, title, description, error, published_at, publish_not_before, publish_outcomes, prompt_version_id, media_kind, media_ref, media_content_type, first_comment, media_expires_at, thumbnail_upload_id, script_id, dispatch_set_at']]);
     expect(
       client.calls
         .filter((c) => c.table === 'scheduled_posts' && c.op === 'eq')

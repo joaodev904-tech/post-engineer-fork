@@ -177,10 +177,27 @@ describe('NativeAccountsSection', () => {
     expect(screen.queryByTestId('native-open-youtube-acct-1')).not.toBeInTheDocument();
   });
 
-  it('offers no action when the network gave no link to edit', () => {
+  it('falls back to the resync button when the account has no link to open', () => {
     renderSection([account({ status: 'out_of_sync', canResync: false, remoteUrl: null })]);
     expect(screen.queryByTestId('native-open-youtube-acct-1')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('native-resync-youtube-acct-1')).not.toBeInTheDocument();
+    expect(screen.getByTestId('native-resync-youtube-acct-1')).toHaveTextContent('posts.nativeResync|network');
+  });
+
+  it('keeps the link to the item after the freeze window, hiding only the resync button', () => {
+    const publishAt = new Date(Date.now() + 60_000).toISOString();
+    renderSection([
+      account({
+        provider: 'facebook',
+        accountId: 'page-1',
+        status: 'out_of_sync',
+        canResync: true,
+        remoteUrl: 'https://www.facebook.com/1_2',
+        publishAt,
+      }),
+    ]);
+    expect(screen.getByTestId('native-locked-facebook-page-1')).toBeInTheDocument();
+    expect(screen.getByTestId('native-open-facebook-page-1')).toHaveAttribute('href', 'https://www.facebook.com/1_2');
+    expect(screen.queryByTestId('native-resync-facebook-page-1')).not.toBeInTheDocument();
   });
 
   it('locks the buttons of a post about to publish on the network', () => {

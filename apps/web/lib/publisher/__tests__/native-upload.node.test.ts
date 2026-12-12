@@ -114,6 +114,13 @@ describe('the native upload step', () => {
     expect(result.outcomes[0]?.native).toMatchObject({ network: 'facebook', remoteId: '1_2', status: 'scheduled' });
   });
 
+  it('stores the item link of a scheduled Facebook video the network returned no url for', async () => {
+    const publish = vi.fn<PublishFn>(async () => completed([{ accountId: 'fb-1', success: true, postId: '1_2' }]));
+    const result = await setup(slotFor('facebook', ['fb-1']), publish).run();
+
+    expect(result.outcomes[0]?.native).toMatchObject({ remoteUrl: 'https://www.facebook.com/1_2' });
+  });
+
   it('schedules a Fanvue post with the publish time', async () => {
     const publish = vi.fn<PublishFn>(async () => completed([{ accountId: 'fv-1', success: true, postId: 'post-1' }]));
     const result = await setup(slotFor('fanvue', ['fv-1']), publish).run();

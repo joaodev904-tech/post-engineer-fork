@@ -23,7 +23,8 @@ as $$
     'remoteId', p_remote_id,
     'publishAt', p_publish_at,
     'syncedVersion', 1,
-    'status', p_status
+    'status', p_status,
+    'remoteUrl', 'https://www.youtube.com/watch?v=' || p_remote_id
   );
 $$;
 

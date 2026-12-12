@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 const storeMock = vi.hoisted(() => ({ updateSlot: vi.fn(async () => undefined) }));
 vi.mock('@/lib/publisher/store', () => ({ createPublisherStore: () => ({ updateSlot: storeMock.updateSlot }) }));
 vi.mock('@/lib/supabase/service', () => ({ createSupabaseServiceClient: () => ({}) }));
+vi.mock('@/lib/dispatch/dispatch', () => ({ syncSlotDispatch: vi.fn(async () => 'scheduled') }));
 
 import {
   loadNativeSyncSlot,
@@ -13,6 +14,7 @@ import {
   nativeSyncSlotOf,
 } from '@/lib/native/sync-store';
 import type { NativeSyncSlot } from '@/lib/native/sync';
+import { syncSlotDispatch } from '@/lib/dispatch/dispatch';
 
 const PUBLISH_AT = '2026-12-20T18:00:00.000Z';
 
@@ -167,11 +169,15 @@ describe('nativeOutcomeOf', () => {
 });
 
 describe('nativeSyncDeps', () => {
-  it('saves the outcomes on the slot row it was given', async () => {
+  it('saves the outcomes and the hold time on the slot row, then sets its alarm', async () => {
     const deps = nativeSyncDeps();
-    await deps.saveOutcomes('slot-1', []);
+    await deps.saveSlot('slot-1', [], null);
 
-    expect(storeMock.updateSlot).toHaveBeenCalledWith('slot-1', { publish_outcomes: [] });
+    expect(storeMock.updateSlot).toHaveBeenCalledWith('slot-1', {
+      publish_outcomes: [],
+      publish_not_before: null,
+    });
+    expect(syncSlotDispatch).toHaveBeenCalledWith('slot-1');
     expect(deps.adapter('youtube').network).toBe('youtube');
     expect(deps.clock()).toBeInstanceOf(Date);
   });

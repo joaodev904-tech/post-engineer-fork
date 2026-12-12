@@ -7,6 +7,9 @@ import {
   USER_NOTICE_OUTCOME_FILTER,
 } from '../publish-user-notice';
 
+const NOW = new Date('2026-12-11T12:00:00.000Z');
+const LATER = '2026-12-11T13:00:00.000Z';
+
 const EMAIL = 'Bluesky did not publish because the email on this account is not verified. This is a problem with your account. Only you can fix it: verify the email on Bluesky.';
 
 const emailOutcome = (video: string) => ({
@@ -90,10 +93,34 @@ describe('noticesFromOutcomes', () => {
   });
 
   it('drops the raw outcomes and omits empty notice lists', () => {
-    expect(presentPublishRow({ id: 'slot-1', status: 'published', publish_outcomes: [] })).toEqual({
+    expect(presentPublishRow({ id: 'slot-1', status: 'published', publish_outcomes: [] }, NOW)).toEqual({
       id: 'slot-1',
       status: 'published',
     });
+  });
+
+  it('flags a slot that only waits on the network, and only that one', () => {
+    const waiting = presentPublishRow(
+      {
+        id: 'slot-1',
+        status: 'publishing',
+        publish_outcomes: [
+          { provider: 'youtube', accountId: 'y1', status: 'scheduled', native: { network: 'youtube', status: 'scheduled' }, nextEventAt: LATER },
+        ],
+      },
+      NOW,
+    );
+    expect(waiting.nativeWaiting).toBe(true);
+
+    const running = presentPublishRow(
+      {
+        id: 'slot-2',
+        status: 'publishing',
+        publish_outcomes: [{ provider: 'youtube', accountId: 'y1', status: 'retrying', retryAt: LATER }],
+      },
+      NOW,
+    );
+    expect(running).not.toHaveProperty('nativeWaiting');
   });
 });
 
@@ -131,7 +158,7 @@ describe('upload session URIs in publish results', () => {
       publish_outcomes: [
         { provider: 'youtube', accountId: 'y1', status: 'failed', code: 'upload_failed', notice: `PUT ${uri} failed`, session: { uri } },
       ],
-    });
+    }, NOW);
     const text = JSON.stringify(presented);
     expect(text).not.toContain('SECRET2');
     expect(text).not.toContain('publish_outcomes');

@@ -141,8 +141,9 @@ describe('slot lifecycle', () => {
     expect(SLOT_LIFECYCLE.canTransition('published', 'ready')).toBe(true);
   });
 
-  it('refuses a move backwards out of publishing into ready', () => {
-    expect(SLOT_LIFECYCLE.canTransition('publishing', 'ready')).toBe(false);
+  it('lets a slot that only waits on the network take new media and go back to ready', () => {
+    expect(SLOT_LIFECYCLE.canTransition('publishing', 'ready')).toBe(true);
+    expect(SLOT_LIFECYCLE.canTransition('published', 'ready')).toBe(true);
   });
 
   it('names the states that can reach publishing', () => {
@@ -170,17 +171,17 @@ describe('slot operations', () => {
     expect(statusTargets('finishPublish')).toEqual(['published', 'failed']);
   });
 
-  it('lets only failed and expired slots take new media', () => {
+  it('lets a failed, expired or network-held slot take new media', () => {
+    expect(statusSources('replaceMedia')).toEqual(['failed', 'expired', 'publishing']);
     expect(canStartOperation('replaceMedia', 'failed')).toBe(true);
     expect(canStartOperation('replaceMedia', 'expired')).toBe(true);
     expect(canStartOperation('replaceMedia', 'ready')).toBe(false);
-    expect(canStartOperation('replaceMedia', 'publishing')).toBe(false);
   });
 
   it('narrows to the statuses one operation accepts, not to every status', () => {
     const status: string = 'failed';
     if (canStartOperation('replaceMedia', status)) {
-      expectTypeOf(status).toEqualTypeOf<'failed' | 'expired'>();
+      expectTypeOf(status).toEqualTypeOf<'failed' | 'expired' | 'publishing'>();
     }
   });
 
@@ -192,7 +193,7 @@ describe('slot operations', () => {
   it('reports only the states an operation can actually move it to', () => {
     expect(reachableByOperation('awaiting_approval')).toEqual(['ready', 'publishing', 'cancelled']);
     expect(reachableByOperation('ready')).toEqual(['publishing', 'expired']);
-    expect(reachableByOperation('publishing')).toEqual(['published', 'failed', 'awaiting_approval']);
+    expect(reachableByOperation('publishing')).toEqual(['ready', 'published', 'failed', 'awaiting_approval']);
     expect(reachableByOperation('failed')).toEqual(['ready']);
     expect(reachableByOperation('published')).toEqual(['ready']);
     expect(reachableByOperation('generating')).toEqual([]);

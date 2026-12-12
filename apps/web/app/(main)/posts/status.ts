@@ -27,9 +27,10 @@ export const STATUS_KEY: Record<string, TranslationKey> = {
   cancelled: 'posts.statusCancelled',
 };
 
-export function slotDisplayStatus(status: string, hasAccess: boolean): string {
-  if (!hasAccess && (status === 'ready' || status === 'publishing')) return 'paused';
-  return status;
+export function slotDisplayStatus(status: string, hasAccess: boolean, nativeWaiting = false): string {
+  const shown = nativeWaiting && status === 'publishing' ? 'ready' : status;
+  if (!hasAccess && (shown === 'ready' || shown === 'publishing')) return 'paused';
+  return shown;
 }
 
 export type CalendarGroup = 'published' | 'failed' | 'expired' | 'paused' | 'inProgress' | 'awaitingApproval' | 'scheduled';

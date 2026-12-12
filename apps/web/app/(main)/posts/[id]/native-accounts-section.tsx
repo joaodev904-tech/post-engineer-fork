@@ -41,6 +41,7 @@ const NativeAccountRow = ({
   const network = PROVIDER_LABELS[account.provider];
   const testId = `${account.provider}-${account.accountId}`;
   const statusKey = STATUS_KEY[account.status];
+  const locked = isLocked(account.publishAt, new Date());
   const statusVars: Record<string, string> = { network };
   if (account.status === 'scheduled') statusVars.time = formatDateTime(account.publishAt, locale, timezone);
   if (account.status === 'out_of_sync') {
@@ -54,45 +55,28 @@ const NativeAccountRow = ({
     >
       <p className="font-semibold">{account.accountLabel}</p>
       <p className="mt-1 text-muted-foreground">{t(statusKey, statusVars)}</p>
-      {isLocked(account.publishAt, new Date()) ? (
+      {locked && (
         <p data-testid={`native-locked-${testId}`} className="mt-2 text-xs text-muted-foreground">
           {t('posts.nativeLocked', { network })}
         </p>
-      ) : (
-        <NativeAccountActions slotId={slotId} account={account} network={network} testId={testId} />
       )}
+      <NativeAccountActions slotId={slotId} account={account} network={network} testId={testId} locked={locked} />
     </li>
   );
 };
 
-const NativeAccountActions = ({
-  slotId,
+const ResyncButton = ({
+  resync,
   account,
   network,
   testId,
 }: {
-  slotId: string;
+  resync: ReturnType<typeof useNativeResyncMutation>;
   account: NativeAccountSummary;
   network: string;
   testId: string;
 }) => {
   const { t } = useI18n();
-  const resync = useNativeResyncMutation(slotId);
-  if (account.status !== 'out_of_sync') return null;
-  if (!account.canResync) {
-    if (account.remoteUrl === null) return null;
-    return (
-      <a
-        href={account.remoteUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        data-testid={`native-open-${testId}`}
-        className="mt-2 inline-block rounded-full bg-secondary px-4 py-2 text-sm font-bold text-primary hover:bg-sunken"
-      >
-        {t('posts.nativeOpen', { network })}
-      </a>
-    );
-  }
   return (
     <>
       <button
@@ -111,6 +95,39 @@ const NativeAccountActions = ({
       )}
     </>
   );
+};
+
+const NativeAccountActions = ({
+  slotId,
+  account,
+  network,
+  testId,
+  locked,
+}: {
+  slotId: string;
+  account: NativeAccountSummary;
+  network: string;
+  testId: string;
+  locked: boolean;
+}) => {
+  const { t } = useI18n();
+  const resync = useNativeResyncMutation(slotId);
+  if (account.status !== 'out_of_sync') return null;
+  if (!account.canResync || locked) {
+    if (account.remoteUrl === null) return locked ? null : <ResyncButton resync={resync} account={account} network={network} testId={testId} />;
+    return (
+      <a
+        href={account.remoteUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        data-testid={`native-open-${testId}`}
+        className="mt-2 inline-block rounded-full bg-secondary px-4 py-2 text-sm font-bold text-primary hover:bg-sunken"
+      >
+        {t('posts.nativeOpen', { network })}
+      </a>
+    );
+  }
+  return <ResyncButton resync={resync} account={account} network={network} testId={testId} />;
 };
 
 export const NativeAccountsSection = ({

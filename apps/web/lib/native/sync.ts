@@ -1,4 +1,5 @@
 import { PROVIDER_LABELS } from '@/lib/account-options';
+import { nativeItemUrl } from '@/lib/native/item-url';
 import type { NativeAdapter, NativeEdit, NativeTarget } from '@/lib/native/adapter';
 import { facebookKindOf, nativeTargetKind } from '@/lib/native/plan';
 import {
@@ -20,7 +21,7 @@ import {
   type NativeScheduleStatus,
   type NativeState,
 } from '@/lib/native/types';
-import { failOutcome, nextEventAtOf } from '@/lib/publisher/outcomes';
+import { failOutcome, isTerminal, nextEventAtOf } from '@/lib/publisher/outcomes';
 import { scrubErrorText } from '@/lib/publisher/scrub-error';
 import type { AccountOutcome } from '@/lib/publisher/types';
 import type { YoutubeThumbnail } from '@/lib/upload/youtube-thumbnail';
@@ -54,7 +55,7 @@ export interface NativeSyncEdit {
 
 export interface NativeSyncDeps {
   adapter(network: NativeNetwork): NativeAdapter;
-  saveOutcomes(slotId: string, outcomes: AccountOutcome[]): Promise<void>;
+  saveSlot(slotId: string, outcomes: AccountOutcome[], publishNotBefore: string | null): Promise<void>;
   clock(): Date;
 }
 
@@ -176,6 +177,7 @@ function markOutOfSync(
     ...outcome.native,
     network,
     status: 'out_of_sync',
+    remoteUrl: outcome.native.remoteUrl ?? nativeItemUrl(network, outcome.native.remoteId),
     outOfSyncReason: scrubErrorText(reason, REASON_MAX_CHARS),
     ...(options.remoteDeleteRefused === true ? { resyncable: false } : {}),
   };
@@ -193,6 +195,28 @@ function resetToPending(outcome: AccountOutcome): void {
   outcome.notice = null;
   outcome.error = null;
   outcome.retryAt = null;
+}
+
+function eventAtOf(outcome: AccountOutcome, slotAt: string | null, now: Date): number | null {
+  if (isTerminal(outcome)) return null;
+  const stored = outcome.nextEventAt === undefined || outcome.nextEventAt === '' ? null : Date.parse(outcome.nextEventAt);
+  if (stored !== null && !Number.isNaN(stored)) return stored;
+  const computed = nextEventAtOf(outcome, slotAt, now);
+  return computed === null ? null : computed.getTime();
+}
+
+function holdOf(slotAt: string | null, outcomes: readonly AccountOutcome[], now: Date): string | null {
+  let soonest: number | null = null;
+  for (const outcome of outcomes) {
+    const at = eventAtOf(outcome, slotAt, now);
+    if (at === null) continue;
+    if (soonest === null || at < soonest) soonest = at;
+  }
+  return soonest === null ? null : new Date(soonest).toISOString();
+}
+
+async function saveSlot(slot: NativeSyncSlot, deps: NativeSyncDeps, slotAt: string | null = slot.slotAt): Promise<void> {
+  await deps.saveSlot(slot.id, slot.outcomes, holdOf(slotAt, slot.outcomes, deps.clock()));
 }
 
 async function fallbackToAlarm(
@@ -282,7 +306,7 @@ export async function syncNativeEdit(
     applied.push(attempt.value);
   }
   for (const item of applied) commitEdit(item, slot, plan, now);
-  await deps.saveOutcomes(slot.id, slot.outcomes);
+  await saveSlot(slot, deps, plan.slotAt);
   const outOfSync = applied.filter((item) => item.kind === 'out_of_sync').map((item) => item.network);
   return { ok: true, outOfSync };
 }
@@ -343,7 +367,7 @@ export async function cancelNativeForSlot(
       refusals.push(attempt.refusal);
     }
   }
-  await deps.saveOutcomes(slot.id, slot.outcomes);
+  await saveSlot(slot, deps);
   if (refusals.length > 0) return { ok: false, refusal: combinedRefusal(refusals) };
   return { ok: true, removed };
 }
@@ -369,7 +393,7 @@ export async function clearNativeForReupload(
     outcome.nextEventAt = now.toISOString();
     removed.push(network);
   }
-  await deps.saveOutcomes(slot.id, slot.outcomes);
+  await saveSlot(slot, deps);
   if (refusals.length > 0) return { ok: false, refusal: combinedRefusal(refusals) };
   return { ok: true, removed };
 }
@@ -389,12 +413,12 @@ export async function resyncNativeAccount(
   if (frozen !== null) return { ok: false, refusal: frozen };
   const attempt = await removeOne(outcome, slot, deps);
   if (!attempt.ok) {
-    await deps.saveOutcomes(slot.id, slot.outcomes);
+    await saveSlot(slot, deps);
     return { ok: false, refusal: attempt.refusal };
   }
   resetToPending(outcome);
   outcome.nextEventAt = now.toISOString();
-  await deps.saveOutcomes(slot.id, slot.outcomes);
+  await saveSlot(slot, deps);
   return { ok: true, removed: [provider] };
 }
 
@@ -407,12 +431,12 @@ export async function cancelNativeAccount(
   if (outcome === null) return { ok: true, removed: [] };
   const attempt = await removeOne(outcome, slot, deps);
   if (!attempt.ok) {
-    await deps.saveOutcomes(slot.id, slot.outcomes);
+    await saveSlot(slot, deps);
     return { ok: false, refusal: attempt.refusal };
   }
   markCancelled(outcome);
   failOutcome(outcome, `${PROVIDER_LABELS[provider]} was disconnected before this post published`, 'disconnected', deps.clock());
   delete outcome.nextEventAt;
-  await deps.saveOutcomes(slot.id, slot.outcomes);
+  await saveSlot(slot, deps);
   return { ok: true, removed: [provider] };
 }

@@ -15,6 +15,7 @@ import { readLivePostMetrics, readPostMetrics, type LivePostMetrics } from './po
 import type { LiveCountView } from './metrics/metrics-query';
 import { slotRetryState, type SlotRetryState } from './publisher/media-retention';
 import { readNativeAccounts } from './post-detail-native';
+import { isNativeWaitingSlot, isSlotMutableWithNative } from './native/waiting';
 import { slotDispatchState } from './post-detail-dispatch';
 import type { NativeAccountSummary } from './native/accounts';
 
@@ -46,6 +47,8 @@ export interface SlotPostDetail {
     media: SlotMedia | null;
     customThumbnailUrl: string | null;
     retry: SlotRetryState;
+    nativeWaiting: boolean;
+    mutable: boolean;
     dispatch?: { scheduled: boolean };
   };
   schedule: ReturnType<typeof buildScheduleDetail>;
@@ -126,7 +129,7 @@ export async function getSlotPost(
 ): Promise<SlotPostDetail | null> {
   const { data: slot, error: slotError } = await supabase
     .from('scheduled_posts')
-    .select('id, schedule_id, slot_at, status, title, description, error, published_at, publish_outcomes, prompt_version_id, media_kind, media_ref, media_content_type, first_comment, media_expires_at, thumbnail_upload_id, script_id, dispatch_set_at')
+    .select('id, schedule_id, slot_at, status, title, description, error, published_at, publish_not_before, publish_outcomes, prompt_version_id, media_kind, media_ref, media_content_type, first_comment, media_expires_at, thumbnail_upload_id, script_id, dispatch_set_at')
     .eq('id', slotId)
     .eq('user_id', userId)
     .single();
@@ -143,6 +146,7 @@ export async function getSlotPost(
     description: string | null;
     error: string | null;
     published_at: string | null;
+    publish_not_before: string | null;
     publish_outcomes: unknown;
     prompt_version_id: string | null;
     media_kind: string | null;
@@ -188,6 +192,12 @@ export async function getSlotPost(
     readNativeAccounts(supabase, userId, row.publish_outcomes),
   ]);
   const publishNotices = noticesFromOutcomes(row.publish_outcomes);
+  const waitingState = {
+    status: row.status,
+    publishNotBefore: row.publish_not_before,
+    outcomes: Array.isArray(row.publish_outcomes) ? row.publish_outcomes : [],
+  };
+  const now = new Date();
 
   return {
     slot: {
@@ -207,7 +217,9 @@ export async function getSlotPost(
       providerFailures: publishNotices.providerFailures,
       firstComment: row.first_comment ?? null,
       commentWarnings: commentWarningsFromOutcomes(row.publish_outcomes),
-      retry: slotRetryState(row.status, row.publish_outcomes, row.media_expires_at, new Date()),
+      retry: slotRetryState(row.status, row.publish_outcomes, row.media_expires_at, now),
+      nativeWaiting: isNativeWaitingSlot(waitingState, now),
+      mutable: isSlotMutableWithNative(waitingState, now),
       dispatch: slotDispatchState({ status: row.status, dispatchSetAt: row.dispatch_set_at }),
     },
     schedule: buildScheduleDetail(scheduleRow),
