@@ -81,6 +81,16 @@ describe('parseNativeState', () => {
     expect(parseNativeState(state({ status: 'out_of_sync' }))).not.toHaveProperty('resyncable');
   });
 
+  it('remembers the first comment it already posted on the published item', () => {
+    expect(parseNativeState(state({ status: 'confirmed', firstComment: 'posted' }))).toMatchObject({
+      status: 'confirmed',
+      firstComment: 'posted',
+    });
+    expect(parseNativeState(state({ status: 'confirmed', firstComment: 'failed' }))).toMatchObject({
+      firstComment: 'failed',
+    });
+  });
+
   it('rejects a state that is not a scheduling record', () => {
     for (const raw of [
       null,
@@ -101,13 +111,14 @@ describe('parseNativeState', () => {
 
   it('drops optional fields that do not typecheck instead of rejecting the state', () => {
     const parsed = parseNativeState(
-      state({ remoteUrl: 'http://insecure', checks: -2, outOfSyncReason: '', resyncable: 'no' }),
+      state({ remoteUrl: 'http://insecure', checks: -2, outOfSyncReason: '', resyncable: 'no', firstComment: 7 }),
     );
     expect(parsed).not.toBeNull();
     expect(parsed).not.toHaveProperty('remoteUrl');
     expect(parsed).not.toHaveProperty('checks');
     expect(parsed).not.toHaveProperty('outOfSyncReason');
     expect(parsed).not.toHaveProperty('resyncable');
+    expect(parsed).not.toHaveProperty('firstComment');
   });
 });
 

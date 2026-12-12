@@ -6,6 +6,9 @@ import {
 import { deleteFanvueScheduled, readFanvueScheduledStatus, updateFanvueScheduled } from '@/lib/native/fanvue';
 import { resolveNativeToken } from '@/lib/native/token-lookup';
 import { nativeItemUrl } from '@/lib/native/item-url';
+import { postFacebookFirstComment } from '@/lib/first-comment/facebook';
+import { FirstCommentError } from '@/lib/first-comment/http';
+import { postYouTubeFirstComment } from '@/lib/first-comment/youtube';
 import {
   deleteYoutubeScheduled,
   readYoutubeScheduledStatus,
@@ -41,6 +44,7 @@ export interface NativeAdapter {
   update(target: NativeTarget, edit: NativeEdit, now: Date): Promise<NativeResult<{ publishAt: Date }>>;
   remove(target: NativeTarget, signal?: AbortSignal): Promise<NativeResult<{ removed: true }>>;
   read(target: NativeTarget): Promise<NativeResult<{ status: NativeStatus; url: string | null }>>;
+  postFirstComment?(target: NativeTarget, text: string, signal?: AbortSignal): Promise<void>;
 }
 
 export interface NativeTokenRequest {
@@ -81,6 +85,16 @@ async function tokenFor(
 
 function tokenFailed(token: NativeResult<string>): token is { ok: false; code: NativeFailureCode; message: string } {
   return !token.ok;
+}
+
+async function commentToken(
+  network: NativeNetwork,
+  target: NativeTarget,
+  deps: NativeAdapterDeps,
+): Promise<string> {
+  const token = await tokenFor(network, target, deps);
+  if (token.ok) return token.value;
+  throw new FirstCommentError(token.message, token.code === 'unauthorized' ? 401 : 502);
 }
 
 function youtubePublishAt(edit: NativeEdit, result: string): Date {
@@ -147,6 +161,15 @@ const youtubeAdapter = (deps: NativeAdapterDeps): NativeAdapter => ({
     if (!result.ok) return result;
     return { ok: true, value: { status: result.value.status, url: result.value.url } };
   },
+  async postFirstComment(target, text, signal) {
+    const token = await commentToken('youtube', target, deps);
+    await postYouTubeFirstComment({
+      accessToken: token,
+      videoId: target.remoteId,
+      text,
+      ...(signal === undefined ? {} : { signal }),
+    });
+  },
 });
 
 const facebookAdapter = (deps: NativeAdapterDeps): NativeAdapter => ({
@@ -194,6 +217,15 @@ const facebookAdapter = (deps: NativeAdapterDeps): NativeAdapter => ({
     });
     if (!result.ok) return result;
     return { ok: true, value: { status: result.value.status, url: result.value.url } };
+  },
+  async postFirstComment(target, text, signal) {
+    const token = await commentToken('facebook', target, deps);
+    await postFacebookFirstComment({
+      pageAccessToken: token,
+      postId: target.remoteId,
+      text,
+      ...(signal === undefined ? {} : { signal }),
+    });
   },
 });
 

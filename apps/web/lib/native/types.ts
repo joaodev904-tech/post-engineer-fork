@@ -10,6 +10,9 @@ export type NativeFailureCode = 'unsupported' | 'not_found' | 'unauthorized' | '
 export type NativeResult<T> = { ok: true; value: T } | { ok: false; code: NativeFailureCode; message: string };
 export type NativeStatus = 'scheduled' | 'published' | 'pending' | 'missing';
 
+const NATIVE_FIRST_COMMENT = ['posted', 'failed'] as const;
+export type NativeFirstComment = (typeof NATIVE_FIRST_COMMENT)[number];
+
 const REMOTE_DELETE_SUPPORT: Record<NativeNetwork, boolean> = {
   youtube: true,
   facebook: true,
@@ -34,6 +37,7 @@ export interface NativeState {
   checks?: number;
   outOfSyncReason?: string;
   resyncable?: boolean;
+  firstComment?: NativeFirstComment;
 }
 
 export const NATIVE_MAX_CONFIRM_CHECKS = 3;
@@ -68,6 +72,10 @@ export function isNativeStatus(value: unknown): value is NativeScheduleStatus {
   return typeof value === 'string' && (NATIVE_STATUSES as readonly string[]).includes(value);
 }
 
+function isNativeFirstComment(value: unknown): value is NativeFirstComment {
+  return typeof value === 'string' && (NATIVE_FIRST_COMMENT as readonly string[]).includes(value);
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -99,6 +107,7 @@ export function parseNativeState(raw: unknown): NativeState | null {
     state.outOfSyncReason = raw.outOfSyncReason;
   }
   if (typeof raw.resyncable === 'boolean') state.resyncable = raw.resyncable;
+  if (isNativeFirstComment(raw.firstComment)) state.firstComment = raw.firstComment;
   return state;
 }
 

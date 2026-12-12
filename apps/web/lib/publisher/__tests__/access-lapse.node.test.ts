@@ -67,14 +67,25 @@ function claimAnswer(status: ClaimStatus): Record<string, unknown> {
   };
 }
 
-function adapterOf(remove: NativeAdapter['remove']): NativeAdapter {
+interface NativeReading {
+  status: 'scheduled' | 'published' | 'pending' | 'missing';
+  url: string | null;
+}
+
+const STILL_SCHEDULED: NativeReading = { status: 'scheduled', url: null };
+const ALREADY_PUBLIC: NativeReading = { status: 'published', url: 'https://www.youtube.com/watch?v=vid-1' };
+
+function adapterOf(remove: NativeAdapter['remove'], reads: NativeTarget[], reading?: NativeReading): NativeAdapter {
   return {
     network: 'youtube',
     canDeleteRemote: true,
     remoteUrl: (target) => 'https://www.youtube.com/watch?v=' + target.remoteId,
     update: async () => ({ ok: true, value: { publishAt: new Date(SLOT_AT) } }),
     remove,
-    read: async () => ({ ok: true, value: { status: 'scheduled', url: null } }),
+    read: async (target) => {
+      reads.push(target);
+      return { ok: true, value: reading ?? STILL_SCHEDULED };
+    },
   };
 }
 
@@ -94,30 +105,40 @@ function fakeDatabase(status: ClaimStatus): FakeDatabase {
   return { rpc, client: { rpc } as unknown as SupabaseClient };
 }
 
-function build(status: ClaimStatus, remove: NativeAdapter['remove']) {
+function build(
+  status: ClaimStatus,
+  remove: NativeAdapter['remove'],
+  options: { now?: Date; reading?: NativeReading } = {},
+) {
+  const now = options.now ?? NOW;
   const database = fakeDatabase(status);
   vi.mocked(createSupabaseServiceClient).mockReturnValue(database.client);
   const removed: NativeTarget[] = [];
+  const reads: NativeTarget[] = [];
   vi.mocked(getNativeAdapter).mockReturnValue(
-    adapterOf(async (target, signal) => {
-      removed.push(target);
-      return remove(target, signal);
-    }),
+    adapterOf(
+      async (target, signal) => {
+        removed.push(target);
+        return remove(target, signal);
+      },
+      reads,
+      options.reading,
+    ),
   );
   const store = makeStore();
   const syncDispatch = vi.fn(async () => 'ok');
   const deps: RunOneDeps = {
     claims: createSlotClaimStore(database.client),
     store,
-    native: createNativePublisherDeps(() => NOW, store),
+    native: createNativePublisherDeps(() => now, store),
     publishSlot: vi.fn(async () => true),
     failSlot: vi.fn(async () => undefined),
-    clock: () => NOW,
+    clock: () => now,
     logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
     leaseSeconds: 360,
     syncDispatch,
   };
-  return { deps, database, removed, store, syncDispatch };
+  return { deps, database, removed, reads, store, syncDispatch };
 }
 
 function storedOutcomes(store: ReturnType<typeof makeStore>): AccountOutcome[] {
@@ -207,6 +228,83 @@ describe('the fired access check of a native slot', () => {
     expect(outcome?.native?.status).toBe('out_of_sync');
     expect(outcome?.native?.remoteUrl).toBe('https://www.youtube.com/watch?v=vid-1');
     expect(outcome?.notice).toContain('could not be removed from YouTube');
+  });
+});
+
+describe('the lapsed claim of a native slot that has reached its publish time', () => {
+  const AFTER_PUBLISH = new Date('2031-05-06T12:20:00.000Z');
+  const ONE_MINUTE_BEFORE = new Date('2031-05-06T12:14:00.000Z');
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('reads the item and records it as published instead of deleting what is already public', async () => {
+    const h = build('publishing', REMOVED, { now: AFTER_PUBLISH, reading: ALREADY_PUBLIC });
+
+    const answer = await answerFiredSlot(h.deps, SLOT_ID, VERSION);
+
+    expect(answer).toEqual({ status: 200, outcome: 'access_lapsed' });
+    expect(h.removed).toEqual([]);
+    expect(h.reads).toEqual([
+      { network: 'youtube', userId: USER_ID, accountId: 'yt-1', remoteId: 'vid-1', kind: 'video' },
+    ]);
+    expect(storedOutcomes(h.store)[0]).toMatchObject({
+      status: 'published',
+      videoUrl: 'https://www.youtube.com/watch?v=vid-1',
+      native: { status: 'confirmed' },
+    });
+    expect(h.store.updates.at(-1)).toMatchObject({
+      status: 'published',
+      published_at: AFTER_PUBLISH.toISOString(),
+      publish_not_before: null,
+    });
+    expect(h.database.rpc.mock.calls.map(([name]) => name)).not.toContain('expire_inactive_slot');
+    expect(h.store.removeStorageObject).not.toHaveBeenCalled();
+    expect(h.syncDispatch).toHaveBeenCalledWith(SLOT_ID);
+  });
+
+  it('still deletes inside the freeze window, while the network has not published yet', async () => {
+    const h = build('publishing', REMOVED, { now: ONE_MINUTE_BEFORE });
+
+    await answerFiredSlot(h.deps, SLOT_ID, VERSION);
+
+    expect(h.removed).toHaveLength(1);
+    expect(h.reads).toEqual([]);
+    expect(argumentsOf(h.database.rpc, 'expire_inactive_slot')).toEqual({
+      p_slot_id: SLOT_ID,
+      p_now: ONE_MINUTE_BEFORE.toISOString(),
+    });
+  });
+
+  it('keeps the slot and its alarm while the network still shows the item scheduled', async () => {
+    const h = build('publishing', REMOVED, { now: AFTER_PUBLISH });
+
+    const answer = await answerFiredSlot(h.deps, SLOT_ID, VERSION);
+
+    expect(answer).toEqual({ status: 200, outcome: 'access_lapsed' });
+    expect(h.removed).toEqual([]);
+    expect(h.database.rpc.mock.calls.map(([name]) => name)).not.toContain('expire_inactive_slot');
+    const outcome = storedOutcomes(h.store)[0];
+    expect(outcome?.status).toBe('scheduled');
+    expect(outcome?.nextEventAt).toBeDefined();
+    expect(h.syncDispatch).toHaveBeenCalledWith(SLOT_ID);
+  });
+
+  it('expires the slot when the item is gone from the network after its publish time', async () => {
+    const h = build('publishing', REMOVED, { now: AFTER_PUBLISH, reading: { status: 'missing', url: null } });
+
+    await answerFiredSlot(h.deps, SLOT_ID, VERSION);
+
+    expect(h.removed).toEqual([]);
+    const outcome = storedOutcomes(h.store)[0];
+    expect(outcome).toMatchObject({ status: 'failed', code: 'publish_unknown', requiresUser: true });
+    expect(outcome?.error).toContain('no longer has this scheduled post');
+    expect(outcome?.notice).toContain('Check YouTube');
+    expect(argumentsOf(h.database.rpc, 'expire_inactive_slot')).toEqual({
+      p_slot_id: SLOT_ID,
+      p_now: AFTER_PUBLISH.toISOString(),
+    });
   });
 });
 

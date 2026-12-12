@@ -952,6 +952,20 @@ describe('first comment on YouTube and Instagram', () => {
     expect(response.success && response.results[0].warnings).toBeUndefined();
   });
 
+  it('YouTube: holds the first comment for the confirm step when the video is scheduled', async () => {
+    vi.mocked(postYouTubeFirstComment).mockClear().mockResolvedValue('thread-1');
+    await withAccessToken('ya29.tok');
+    const response = await handleYoutubeUpload(
+      youtubeForm({ firstComment: 'Link in bio', publishAt: '2027-02-01T10:30:00.000Z' }),
+      OWNER_USER_ID,
+      'l',
+      Date.now(),
+    );
+    expect(postYouTubeFirstComment).not.toHaveBeenCalled();
+    expect(response.success && response.results[0]).toMatchObject({ success: true, videoId: 'yt-123' });
+    expect(response.success && response.results[0].warnings).toBeUndefined();
+  });
+
   it('YouTube: does not comment without a first comment', async () => {
     vi.mocked(postYouTubeFirstComment).mockClear();
     await handleYoutubeUpload(youtubeForm(), OWNER_USER_ID, 'l', Date.now());

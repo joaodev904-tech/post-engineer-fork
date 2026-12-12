@@ -117,7 +117,7 @@ function summarize(
   else if (result.anyRetrying) result.failureReason = `some accounts still retrying: ${names}${detail}`;
 }
 
-async function nativeExpired(input: PublishAccountsInput, persistOutcomes: PersistOutcomes): Promise<boolean> {
+async function nativeClosed(input: PublishAccountsInput, persistOutcomes: PersistOutcomes): Promise<boolean> {
   if (input.native === undefined) return false;
   const events = await runNativeEvents({
     slot: input.slot,
@@ -125,7 +125,7 @@ async function nativeExpired(input: PublishAccountsInput, persistOutcomes: Persi
     now: input.clock(),
     persist: (fields) => persistOutcomes(input.slot.outcomes, fields),
   });
-  return events === 'expired';
+  return events !== 'waiting';
 }
 
 export async function publishSlotAccounts(input: PublishAccountsInput): Promise<AccountPublishResult> {
@@ -179,7 +179,7 @@ export async function publishSlotAccounts(input: PublishAccountsInput): Promise<
     ...(input.renewLedger === undefined ? {} : { renewLedger: input.renewLedger }),
   };
 
-  if (await nativeExpired(input, persistOutcomes)) {
+  if (await nativeClosed(input, persistOutcomes)) {
     result.expired = true;
     summarize(result, alreadyUser);
     return result;
