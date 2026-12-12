@@ -23,6 +23,7 @@ import { httpStatusOf, rememberDeadCredential, reportAccountUnauthorized } from 
 import { TokenDecryptError } from '@/lib/token-crypto';
 import { classifyUploadAccountError } from '@/lib/upload/account-error';
 import { uploadErrorStatus } from '@/lib/upload/upload-error-status';
+import type { FirstCommentWarningCode } from '@/lib/contracts/first-comment';
 import { attemptFirstComment, readFirstCommentField } from '@/lib/first-comment/attempt';
 import { postInstagramFirstComment } from '@/lib/first-comment/instagram';
 import { postYouTubeFirstComment } from '@/lib/first-comment/youtube';
@@ -89,6 +90,19 @@ export async function getAuthenticatedClient(
   }
 }
 
+async function youtubeFirstComment(input: {
+  accountId: string;
+  text: string | null;
+  scheduled: boolean;
+  post: (text: string) => Promise<void>;
+}): Promise<{ warnings?: FirstCommentWarningCode[] }> {
+  if (input.scheduled) return {};
+  return attemptFirstComment({ provider: 'youtube', accountId: input.accountId, text: input.text }, async (text) => {
+    await input.post(text);
+    return 'posted';
+  });
+}
+
 export async function handleYoutubeUpload(
   formData: FormData,
   ownerUserId: string,
@@ -123,11 +137,15 @@ export async function handleYoutubeUpload(
       const thumbnailOutcome = await attemptThumbnail({ accountId, videoId: uploadResult.id, thumbnail }, (bytes) =>
         setYouTubeThumbnail(oauth2Client, uploadResult.id, bytes, callSignal),
       );
-      const commentOutcome = await attemptFirstComment({ provider: 'youtube', accountId, text: firstCommentText }, async (text) => {
-        const { token } = await oauth2Client.getAccessToken();
-        if (typeof token !== 'string' || token === '') throw new AuthError('No access token for the comment', 'invalid_token');
-        await postYouTubeFirstComment({ accessToken: token, videoId: uploadResult.id, text, signal: callSignal });
-        return 'posted';
+      const commentOutcome = await youtubeFirstComment({
+        accountId,
+        text: firstCommentText,
+        scheduled: publishAt !== undefined,
+        post: async (text) => {
+          const { token } = await oauth2Client.getAccessToken();
+          if (typeof token !== 'string' || token === '') throw new AuthError('No access token for the comment', 'invalid_token');
+          await postYouTubeFirstComment({ accessToken: token, videoId: uploadResult.id, text, signal: callSignal });
+        },
       });
       const warnings = [...(commentOutcome.warnings ?? []), ...(thumbnailOutcome.warnings ?? [])];
       results.push({

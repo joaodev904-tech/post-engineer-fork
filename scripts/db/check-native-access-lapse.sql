@@ -70,6 +70,17 @@ select pg_temp.expect_value(
 select pg_temp.expect_value($$select status from public.scheduled_posts where id = 'f0000000-0000-4000-8000-000000000001'$$, 'ready', 'a refused claim does not move the slot to publishing');
 
 select pg_temp.expect_value(
+  $$select (public.claim_publish_slot('f0000000-0000-4000-8000-000000000001', 1, '2031-05-06T12:20:00Z', '6 minutes'))->>'outcome'$$,
+  'access_lapsed',
+  'a claim after the publish time of the items is refused as well, so the handler reads them instead of deleting them'
+);
+select pg_temp.expect_value(
+  $$select (public.claim_publish_slot('f0000000-0000-4000-8000-000000000001', 1, '2031-05-06T12:20:00Z', '6 minutes'))#>'{slot,publish_outcomes,0,native}'->>'publishAt'$$,
+  '2031-05-06T12:15:00Z',
+  'the refused claim carries the publish time of each scheduled item'
+);
+
+select pg_temp.expect_value(
   $$select (public.claim_publish_slot('f0000000-0000-4000-8000-000000000004', 1, '2031-05-06T12:00:00Z', '6 minutes'))->>'outcome'$$,
   'claimed',
   'a claim with access still claims the slot'

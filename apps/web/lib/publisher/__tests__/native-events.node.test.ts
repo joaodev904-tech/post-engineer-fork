@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 
+import { FirstCommentError } from '@/lib/first-comment/http';
 import type { NativeAdapter, NativeTarget } from '@/lib/native/adapter';
 import { ATTEMPT_LEASE_SECONDS } from '@/lib/publisher/constants';
 import { blankOutcome } from '@/lib/publisher/outcomes';
@@ -30,8 +31,8 @@ function scheduled(overrides: Partial<AccountOutcome> = {}): AccountOutcome {
   };
 }
 
-function slotWith(outcomes: AccountOutcome[]): PublishSlot {
-  return makeSlot({ slotAt: SLOT_AT, outcomes, mediaKind: 'upload', mediaRef: UPLOAD_ID });
+function slotWith(outcomes: AccountOutcome[], firstComment: string | null = null): PublishSlot {
+  return makeSlot({ slotAt: SLOT_AT, outcomes, mediaKind: 'upload', mediaRef: UPLOAD_ID, firstComment });
 }
 
 interface AdapterSpy {
@@ -66,6 +67,7 @@ function build(input: {
   adapter?: AdapterSpy;
   accessUntil?: Date | null;
   store?: Partial<PublisherStore>;
+  firstComment?: string | null;
 }) {
   const store = makeStore(input.store);
   const nativeAdapter = (input.adapter ?? adapter()).adapter;
@@ -89,7 +91,7 @@ function build(input: {
     leaseSeconds: ATTEMPT_LEASE_SECONDS,
     native,
   };
-  const slot = slotWith(input.outcomes);
+  const slot = slotWith(input.outcomes, input.firstComment ?? null);
   return { deps, store, slot, publish, expireSlot };
 }
 
@@ -185,6 +187,44 @@ describe('the access check before a native publish', () => {
     expect(outcome?.native?.remoteUrl).toBe('https://www.youtube.com/watch?v=vid-1');
     expect(outcome?.notice).toContain('could not be removed from YouTube');
   });
+
+  it('still removes the item inside the freeze window, while the network has not published', async () => {
+    const spy = adapter();
+    const { deps, store, slot, expireSlot } = build({
+      now: new Date('2026-11-27T17:59:00.000Z'),
+      outcomes: [scheduled()],
+      adapter: spy,
+      accessUntil: new Date('2026-11-27T17:00:00.000Z'),
+    });
+
+    await publishSlot(deps, slot);
+
+    expect(spy.removed).toHaveLength(1);
+    expect(spy.read).toEqual([]);
+    expect(expireSlot).toHaveBeenCalledWith(SLOT_ID);
+    expect(lastOutcomes(store)[0]?.native?.status).toBe('cancelled');
+  });
+
+  it('reads the item instead of deleting it once the publish time has passed', async () => {
+    const spy = adapter();
+    const { deps, store, slot, expireSlot } = build({
+      now: new Date('2026-11-27T18:02:00.000Z'),
+      outcomes: [scheduled()],
+      adapter: spy,
+      accessUntil: new Date('2026-11-27T17:00:00.000Z'),
+    });
+
+    const published = await publishSlot(deps, slot);
+
+    expect(published).toBe(false);
+    expect(spy.removed).toEqual([]);
+    expect(spy.read).toHaveLength(1);
+    expect(expireSlot).not.toHaveBeenCalled();
+    const outcome = lastOutcomes(store)[0];
+    expect(outcome).toMatchObject({ status: 'published', videoUrl: 'https://www.youtube.com/watch?v=vid-1' });
+    expect(outcome?.native?.status).toBe('confirmed');
+    expect(store.updates.at(-1)).toMatchObject({ status: 'published', publish_not_before: null });
+  });
 });
 
 describe('the confirm check after a native publish', () => {
@@ -261,5 +301,148 @@ describe('the confirm check after a native publish', () => {
     expect(outcome?.native?.status).toBe('cancelled');
     expect(outcome?.error).toContain('no longer has this scheduled post');
     expect(outcome?.nextEventAt).toBeUndefined();
+  });
+});
+
+describe('the first comment of a natively scheduled post', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  function withComment(post: NativeAdapter['postFirstComment']): AdapterSpy {
+    return adapter({ postFirstComment: post });
+  }
+
+  it('posts the comment once the network shows the item published', async () => {
+    const post = vi.fn<NonNullable<NativeAdapter['postFirstComment']>>(async () => undefined);
+    const { deps, store, slot } = build({
+      now: CONFIRM_FIRE,
+      outcomes: [scheduled({ nextEventAt: CONFIRM_AT })],
+      adapter: withComment(post),
+      firstComment: 'Link in bio',
+    });
+
+    const published = await publishSlot(deps, slot);
+
+    expect(published).toBe(true);
+    expect(post).toHaveBeenCalledWith(
+      { network: 'youtube', userId: USER_ID, accountId: 'yt-1', remoteId: 'vid-1', kind: 'video' },
+      'Link in bio',
+    );
+    const outcome = lastOutcomes(store)[0];
+    expect(outcome).toMatchObject({ status: 'published', videoUrl: 'https://www.youtube.com/watch?v=vid-1' });
+    expect(outcome?.native).toMatchObject({ status: 'confirmed', firstComment: 'posted' });
+    expect(outcome?.warnings).toBeUndefined();
+  });
+
+  it('never posts it a second time for an item that already recorded it', async () => {
+    const post = vi.fn<NonNullable<NativeAdapter['postFirstComment']>>(async () => undefined);
+    const { deps, slot } = build({
+      now: CONFIRM_FIRE,
+      outcomes: [
+        scheduled({
+          nextEventAt: CONFIRM_AT,
+          native: {
+            network: 'youtube',
+            remoteId: 'vid-1',
+            publishAt: SLOT_AT,
+            syncedVersion: 1,
+            status: 'scheduled',
+            firstComment: 'posted',
+          },
+        }),
+      ],
+      adapter: withComment(post),
+      firstComment: 'Link in bio',
+    });
+
+    await publishSlot(deps, slot);
+
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('keeps the post published and warns the owner when the comment fails', async () => {
+    const { deps, store, slot } = build({
+      now: CONFIRM_FIRE,
+      outcomes: [scheduled({ nextEventAt: CONFIRM_AT })],
+      adapter: withComment(
+        vi.fn<NonNullable<NativeAdapter['postFirstComment']>>(async () => {
+          throw new FirstCommentError('FACEBOOK_COMMENT_FAILED: boom', 500);
+        }),
+      ),
+      firstComment: 'Link in bio',
+    });
+
+    await publishSlot(deps, slot);
+
+    const outcome = lastOutcomes(store)[0];
+    expect(outcome).toMatchObject({ status: 'published', warnings: ['FIRST_COMMENT_FAILED'] });
+    expect(outcome?.native).toMatchObject({ status: 'confirmed', firstComment: 'failed' });
+  });
+
+  it('asks the owner to reconnect when the network refuses the comment for permissions', async () => {
+    const { deps, store, slot } = build({
+      now: CONFIRM_FIRE,
+      outcomes: [scheduled({ nextEventAt: CONFIRM_AT })],
+      adapter: withComment(
+        vi.fn<NonNullable<NativeAdapter['postFirstComment']>>(async () => {
+          throw new FirstCommentError('YOUTUBE_COMMENT_FAILED: scopes', 401);
+        }),
+      ),
+      firstComment: 'Link in bio',
+    });
+
+    await publishSlot(deps, slot);
+
+    expect(lastOutcomes(store)[0]).toMatchObject({
+      status: 'published',
+      warnings: ['FIRST_COMMENT_RECONNECT_REQUIRED'],
+    });
+  });
+
+  it('leaves the post alone when the slot has no first comment', async () => {
+    const post = vi.fn<NonNullable<NativeAdapter['postFirstComment']>>(async () => undefined);
+    const { deps, store, slot } = build({
+      now: CONFIRM_FIRE,
+      outcomes: [scheduled({ nextEventAt: CONFIRM_AT })],
+      adapter: withComment(post),
+    });
+
+    await publishSlot(deps, slot);
+
+    expect(post).not.toHaveBeenCalled();
+    expect(lastOutcomes(store)[0]).toMatchObject({ status: 'published' });
+  });
+
+  it('does not comment on a network that has no first comment', async () => {
+    const post = vi.fn<NonNullable<NativeAdapter['postFirstComment']>>(async () => undefined);
+    const fanvue: AccountOutcome = {
+      ...scheduled({ nextEventAt: CONFIRM_AT }),
+      provider: 'fanvue',
+      accountId: 'fv-1',
+      native: { network: 'fanvue', remoteId: 'post-1', publishAt: SLOT_AT, syncedVersion: 1, status: 'scheduled' },
+    };
+    const fanvueRead = adapter({
+      network: 'fanvue',
+      postFirstComment: post,
+      read: vi.fn<NativeAdapter['read']>(async () => ({
+        ok: true,
+        value: { status: 'published', url: 'https://www.fanvue.com/posts/post-1' },
+      })),
+    });
+    const { deps, store, slot } = build({
+      now: CONFIRM_FIRE,
+      outcomes: [fanvue],
+      adapter: fanvueRead,
+      firstComment: 'Link in bio',
+    });
+
+    await publishSlot(deps, slot);
+
+    expect(post).not.toHaveBeenCalled();
+    expect(lastOutcomes(store)[0]).toMatchObject({
+      status: 'published',
+      permalink: 'https://www.fanvue.com/posts/post-1',
+    });
   });
 });

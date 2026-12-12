@@ -1,4 +1,4 @@
-import { removeScheduledForLapsedAccess } from '@/lib/publisher/native-events';
+import { settleLapsedAccess } from '@/lib/publisher/native-events';
 import type { NativePublisherDeps } from '@/lib/publisher/native-deps';
 import { publishClaimed, type PublishClaimedDeps } from '@/lib/publisher/run-due';
 import type { ExpiredSlot, PublisherStore } from '@/lib/publisher/store-types';
@@ -28,8 +28,8 @@ export type FiredSlotAnswer =
   | { status: 200; outcome: Exclude<SlotClaim['outcome'], 'claimed' | 'locked'> }
   | { status: 503; outcome: 'locked' };
 
-async function clearLapsedSchedules(deps: RunOneDeps, slot: PublishSlot): Promise<void> {
-  await removeScheduledForLapsedAccess({
+async function settleLapsedSlot(deps: RunOneDeps, slot: PublishSlot): Promise<void> {
+  await settleLapsedAccess({
     slot,
     deps: deps.native,
     now: deps.clock(),
@@ -62,7 +62,7 @@ export async function answerFiredSlot(deps: RunOneDeps, slotId: string, version:
       await deps.syncDispatch(slotId);
       return { status: 200, outcome: claim.outcome };
     case 'access_lapsed':
-      await clearLapsedSchedules(deps, claim.slot);
+      await settleLapsedSlot(deps, claim.slot);
       await deps.syncDispatch(slotId);
       return { status: 200, outcome: claim.outcome };
     case 'missing':

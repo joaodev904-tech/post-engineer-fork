@@ -152,6 +152,34 @@ describe('the YouTube native adapter', () => {
     expect(result.ok).toBe(false);
     expect(result).toMatchObject({ code: 'unauthorized' });
   });
+
+  it('posts the first comment on the published video with the channel token', async () => {
+    const mock = fetchMock();
+    mock.mockResolvedValueOnce(json({ id: 'thread-1' }));
+    vi.stubGlobal('fetch', mock);
+
+    const post = getNativeAdapter('youtube', deps(mock)).postFirstComment;
+    expect(post).toBeTypeOf('function');
+    await post?.(target('youtube', 'vid-1'), 'Link in bio');
+    vi.unstubAllGlobals();
+
+    const call = callOf(mock, 0);
+    expect(call.url).toBe('https://www.googleapis.com/youtube/v3/commentThreads?part=snippet');
+    expect(call.init.method).toBe('POST');
+    expect(call.headers.Authorization).toBe('Bearer ' + TOKEN);
+    expect(call.body).toEqual({
+      snippet: { videoId: 'vid-1', topLevelComment: { snippet: { textOriginal: 'Link in bio' } } },
+    });
+  });
+
+  it('reports a missing channel token on the comment as a reconnect, not a silent skip', async () => {
+    const mock = fetchMock();
+    vi.stubGlobal('fetch', mock);
+    const post = getNativeAdapter('youtube', { fetchImpl: mock, resolveToken: async () => '' }).postFirstComment;
+    await expect(post?.(target('youtube', 'vid-1'), 'Link in bio')).rejects.toMatchObject({ statusCode: 401 });
+    vi.unstubAllGlobals();
+    expect(mock).not.toHaveBeenCalled();
+  });
 });
 
 describe('the Facebook native adapter', () => {
@@ -194,6 +222,23 @@ describe('the Facebook native adapter', () => {
     const adapter = getNativeAdapter('facebook', deps(fetchMock()));
     expect(adapter.canDeleteRemote).toBe(true);
     expect(adapter.remoteUrl(target('facebook', '1_2'))).toBe('https://www.facebook.com/1_2');
+  });
+
+  it('posts the first comment on the published post with the page token', async () => {
+    const mock = fetchMock();
+    mock.mockResolvedValueOnce(json({ id: 'comment-1' }));
+    vi.stubGlobal('fetch', mock);
+
+    const post = getNativeAdapter('facebook', deps(mock)).postFirstComment;
+    expect(post).toBeTypeOf('function');
+    await post?.(target('facebook', '1_2'), 'Link in bio');
+    vi.unstubAllGlobals();
+
+    const call = callOf(mock, 0);
+    expect(call.url).toBe('https://graph.facebook.com/v23.0/1_2/comments');
+    expect(call.init.method).toBe('POST');
+    expect(call.headers.Authorization).toBe('Bearer ' + TOKEN);
+    expect((call.body as URLSearchParams).get('message')).toBe('Link in bio');
   });
 
   it('attempts the delete and reports a refused one as unsupported', async () => {
