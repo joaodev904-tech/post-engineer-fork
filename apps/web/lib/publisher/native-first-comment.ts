@@ -26,6 +26,10 @@ export async function postNativeFirstComment(input: NativeFirstCommentInput): Pr
       return 'posted';
     },
   );
-  input.record(warnings === undefined ? 'posted' : 'failed');
-  return warnings ?? [];
+  if (warnings === undefined) {
+    input.record('posted');
+    return [];
+  }
+  input.record('failed');
+  return warnings;
 }
