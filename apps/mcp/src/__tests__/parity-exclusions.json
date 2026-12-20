@@ -114,6 +114,12 @@
     },
     "POST /api/experiments/tests/[id]/reject": {
       "kind": "bearer-rejected"
+    },
+    "GET /api/experiments/tests/current": {
+      "kind": "bearer-rejected"
+    },
+    "GET /api/experiments/tests/ended": {
+      "kind": "bearer-rejected"
     }
   }
 }

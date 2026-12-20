@@ -85,7 +85,12 @@ async function accountBaseline(supabase: SupabaseClient, userId: string, test: E
   };
 }
 
-async function evaluateOne(supabase: SupabaseClient, userId: string, test: ExperimentTest, logger: ExperimentRunLogger): Promise<boolean> {
+export interface MeasuredTest {
+  posts: MeasuredTestPost[];
+  baseline: AccountBaseline;
+}
+
+export async function measureTest(supabase: SupabaseClient, userId: string, test: ExperimentTest): Promise<MeasuredTest> {
   const linked = await linkedPosts(supabase, userId, test.id);
   const published = linked.flatMap((post) => (post.publishedAt === null ? [] : [{ ...post, publishedAt: post.publishedAt }]));
   const metrics = totalsByPost(await testPostMetrics(supabase, userId, test, published.map((post) => post.id)));
@@ -95,7 +100,12 @@ async function evaluateOne(supabase: SupabaseClient, userId: string, test: Exper
     return [{ postId: post.id, arm: post.arm, publishedAt: post.publishedAt, views: total.views, retention: total.averageViewPercentage }];
   });
   const baseline = await accountBaseline(supabase, userId, test, new Set(linked.map((post) => post.id)));
-  const result = evaluateTest(test, measured, baseline);
+  return { posts: measured, baseline };
+}
+
+async function evaluateOne(supabase: SupabaseClient, userId: string, test: ExperimentTest, logger: ExperimentRunLogger): Promise<boolean> {
+  const { posts, baseline } = await measureTest(supabase, userId, test);
+  const result = evaluateTest(test, posts, baseline);
   if (result === null) return false;
   const finished = await finishTest(supabase, userId, test.id, result);
   if (finished) await rememberTestResult(supabase, userId, test, result, logger);
