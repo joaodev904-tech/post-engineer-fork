@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import {
   ListPersonaBibleProposalsResponseSchema,
@@ -8,7 +8,7 @@ import {
 import { HttpStatusError } from './errors';
 import { PERSONA_BIBLE_QUERY_KEY, PERSONA_BIBLE_VERSIONS_QUERY_KEY, PERSONA_BIBLE_WRITE_KEY } from './persona-bible-api';
 
-const PERSONA_BIBLE_PROPOSALS_QUERY_KEY = 'persona-bible-proposals';
+export const PERSONA_BIBLE_PROPOSALS_QUERY_KEY = 'persona-bible-proposals';
 
 export interface OwnerDecision {
   id: string;
@@ -28,7 +28,7 @@ async function fetchProposals(personaId: string): Promise<PersonaBibleProposal[]
   return (await readJson(response, ListPersonaBibleProposalsResponseSchema, 'Bible proposals request')).proposals;
 }
 
-async function postProposalDecision(decision: OwnerDecision): Promise<PersonaBibleProposal> {
+export async function postProposalDecision(decision: OwnerDecision): Promise<PersonaBibleProposal> {
   const action = decision.approve ? 'approve' : 'reject';
   const response = await fetch(`/api/persona/bible/proposals/${encodeURIComponent(decision.id)}/${action}`, { method: 'POST' });
   return (await readJson(response, PersonaBibleProposalResponseSchema, `Bible proposal ${action}`)).proposal;
@@ -64,11 +64,15 @@ function useOptimisticDecision<T extends { id: string }, R>(personaId: string, l
   });
 }
 
+export function refreshAppliedBible(queryClient: QueryClient, personaId: string): void {
+  void queryClient.invalidateQueries({ queryKey: [PERSONA_BIBLE_QUERY_KEY, personaId] });
+  void queryClient.invalidateQueries({ queryKey: [PERSONA_BIBLE_VERSIONS_QUERY_KEY, personaId] });
+}
+
 export function useDecideProposalMutation(personaId: string) {
   const queryClient = useQueryClient();
   return useOptimisticDecision<PersonaBibleProposal, PersonaBibleProposal>(personaId, PERSONA_BIBLE_PROPOSALS_QUERY_KEY, postProposalDecision, () => {
-    void queryClient.invalidateQueries({ queryKey: [PERSONA_BIBLE_QUERY_KEY, personaId] });
-    void queryClient.invalidateQueries({ queryKey: [PERSONA_BIBLE_VERSIONS_QUERY_KEY, personaId] });
+    refreshAppliedBible(queryClient, personaId);
   });
 }
 

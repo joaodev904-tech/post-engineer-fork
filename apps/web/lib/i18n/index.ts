@@ -42,6 +42,7 @@ import { personaBibleStrings as personaBibleStringsEn } from './locales/en/perso
 import { personaMemoryStrings as personaMemoryStringsEn } from './locales/en/persona-memory';
 import { personaPipelineStrings as personaPipelineStringsEn } from './locales/en/persona-pipeline';
 import { personaKitStrings as personaKitStringsEn } from './locales/en/persona-kit';
+import { personaTestsStrings as personaTestsStringsEn } from './locales/en/persona-tests';
 import { notFoundStrings as notFoundStringsEn } from './locales/en/not-found';
 import { accessStrings as accessStringsEn } from './locales/en/access';
 import { videoScriptsStrings as videoScriptsStringsEn } from './locales/en/video-scripts';
@@ -89,6 +90,7 @@ import { personaBibleStrings as personaBibleStringsPt } from './locales/pt/perso
 import { personaMemoryStrings as personaMemoryStringsPt } from './locales/pt/persona-memory';
 import { personaPipelineStrings as personaPipelineStringsPt } from './locales/pt/persona-pipeline';
 import { personaKitStrings as personaKitStringsPt } from './locales/pt/persona-kit';
+import { personaTestsStrings as personaTestsStringsPt } from './locales/pt/persona-tests';
 import { notFoundStrings as notFoundStringsPt } from './locales/pt/not-found';
 import { accessStrings as accessStringsPt } from './locales/pt/access';
 import { videoScriptsStrings as videoScriptsStringsPt } from './locales/pt/video-scripts';
@@ -124,6 +126,7 @@ export const ptDictionary = {
   personaMemory: personaMemoryStringsPt.personaMemory,
   personaPipeline: personaPipelineStringsPt.personaPipeline,
   personaKit: personaKitStringsPt.personaKit,
+  personaTests: personaTestsStringsPt.personaTests,
   notFound: notFoundStringsPt.notFound,
   access: accessStringsPt.access,
   scripts: videoScriptsStringsPt.scripts,
@@ -159,6 +162,7 @@ export const enDictionary = {
   personaMemory: personaMemoryStringsEn.personaMemory,
   personaPipeline: personaPipelineStringsEn.personaPipeline,
   personaKit: personaKitStringsEn.personaKit,
+  personaTests: personaTestsStringsEn.personaTests,
   notFound: notFoundStringsEn.notFound,
   access: accessStringsEn.access,
   scripts: videoScriptsStringsEn.scripts,

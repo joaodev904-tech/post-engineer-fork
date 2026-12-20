@@ -4,7 +4,7 @@ const EMPTY_ACCOUNTS = {
   youtube: [], instagram: [], bluesky: [], linkedin: [], threads: [], facebook: [],
   pinterest: [], '3speak': [], rumble: [], fanvue: [], telegram: [],
 };
-const STEPS = ['pipeline', 'identidade', 'personalidade', 'roteiros', 'contas', 'resultados'] as const;
+const STEPS = ['pipeline', 'identidade', 'personalidade', 'roteiros', 'contas', 'testes', 'resultados'] as const;
 
 function mockKit(): void {
   cy.intercept('GET', '/api/persona/list', {
