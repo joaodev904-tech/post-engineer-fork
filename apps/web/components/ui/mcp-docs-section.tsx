@@ -34,7 +34,7 @@ const MCP_TOOL_CARDS: McpToolCard[] = [
   { id: 'publish_video', actions: ['from_file', 'create_upload', 'complete_upload', 'publish_upload', 'publish_existing'], descKey: 'apiKeys.toolDescPublishVideo', Icon: UploadIcon },
   { id: 'personas', actions: ['list', 'get', 'get_pipeline'], descKey: 'apiKeys.toolDescPersonas', Icon: SparklesIcon },
   { id: 'personas_write', actions: ['create', 'update', 'delete', 'set_pipeline'], descKey: 'apiKeys.toolDescPersonasWrite', Icon: SparklesIcon },
-  { id: 'persona_media', actions: ['get_card', 'render_prompt'], descKey: 'apiKeys.toolDescPersonaMedia', Icon: ImageIcon },
+  { id: 'persona_media', actions: ['get_card', 'render_prompt', 'photos'], descKey: 'apiKeys.toolDescPersonaMedia', Icon: ImageIcon },
   { id: 'persona_bible', actions: ['get', 'history'], descKey: 'apiKeys.toolDescPersonaBible', Icon: SparklesIcon },
   { id: 'persona_bible_write', actions: ['set', 'propose'], descKey: 'apiKeys.toolDescPersonaBibleWrite', Icon: SparklesIcon },
   { id: 'persona_memory', actions: ['context', 'list'], descKey: 'apiKeys.toolDescPersonaMemory', Icon: SparklesIcon },

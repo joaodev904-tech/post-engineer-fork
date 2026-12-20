@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createSupabaseServiceClient } from '@/lib/supabase/service';
+import { requireSupabaseSession } from '@/lib/request-auth';
 import { logger } from '@/lib/logger';
 import { runAfterResponse } from '@/lib/after-response';
 import { removeMedia } from '@/lib/storage/media-store';
@@ -9,7 +10,9 @@ import { photoInternalError, photoNotFound, resolveOwnedPhoto, type PhotoRouteCo
 const DELETE_ROUTE = 'DELETE /api/persona/photos/[id]';
 
 async function deleteHandler(request: Request, context: PhotoRouteContext): Promise<NextResponse> {
-  const owned = await resolveOwnedPhoto(request, context, DELETE_ROUTE);
+  const { auth, error: authError } = await requireSupabaseSession(request);
+  if (authError || !auth) return authError;
+  const owned = await resolveOwnedPhoto(request, auth, context, DELETE_ROUTE);
   if (owned instanceof NextResponse) return owned;
   const { data, error } = await createSupabaseServiceClient()
     .from('persona_photos')

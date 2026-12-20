@@ -271,6 +271,14 @@
       }
     }
   ],
+  "persona_media.photos": [
+    {
+      "args": {
+        "action": "photos",
+        "persona": "11111111-1111-4111-8111-111111111111"
+      }
+    }
+  ],
   "persona_media.render_prompt": [
     {
       "args": {

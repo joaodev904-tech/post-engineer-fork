@@ -7,7 +7,7 @@ import { apiErrorResponse } from '@/lib/api-error';
 import { ERROR_CODES, errorMessage } from '@/lib/error-codes';
 import { logger } from '@/lib/logger';
 import { isUuid } from '@/lib/schedule-slot-id';
-import { checkPersonaScope, personaRouteSession, personaValidationError } from '@/lib/persona-route-auth';
+import { checkPersonaScope, personaValidationError, type PersonaRouteAuth } from '@/lib/persona-route-auth';
 
 export type PhotoRouteContext = { params: Promise<{ id: string }> };
 
@@ -31,11 +31,10 @@ export function photoInternalError(route: string, message: string): NextResponse
 
 export async function resolveOwnedPhoto(
   request: Request,
+  auth: PersonaRouteAuth,
   context: PhotoRouteContext,
   route: string,
 ): Promise<OwnedPhoto | NextResponse> {
-  const auth = await personaRouteSession(request, route);
-  if (auth instanceof NextResponse) return auth;
   const limited = await applyRateLimit(request, RATE_LIMITS.personaWrite, auth.userId);
   if (limited) return limited;
   const { id } = await context.params;

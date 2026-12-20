@@ -170,6 +170,46 @@ describe('persona_media get_card', () => {
   });
 });
 
+describe('persona_media photos', () => {
+  const PHOTOS = {
+    success: true,
+    mainUrl: 'https://cdn.example.test/main.png',
+    photos: [{ id: '33333333-3333-4333-8333-333333333333', url: 'https://cdn.example.test/a.png', createdAt: '2026-12-01T10:00:00.000Z' }],
+    limit: 20,
+  };
+
+  it('is listed with its required field and says where photos are added', async () => {
+    const { tools } = setup({});
+    const media = (await tools()).find((tool) => tool.name === 'persona_media');
+    expect(media?.description).toContain('photos (persona)');
+    expect(media?.description).toContain('web app');
+    expect(media?.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
+  });
+
+  it.each(['stdio', 'http'] as const)('reads the gallery with signed links on the %s server', async (kind) => {
+    const { call, seen } = setup({ 'GET /api/persona/photos': PHOTOS }, kind);
+    const result = await call('persona_media', { action: 'photos', persona: MARIA });
+    expect(result.isError).toBe(false);
+    expect(seen).toEqual([{ method: 'GET', path: `/api/persona/photos?personaId=${MARIA}`, body: undefined, form: undefined }]);
+    expect(JSON.parse(result.text)).toEqual(PHOTOS);
+  });
+
+  it('rejects a field the action does not take', async () => {
+    const { call, seen } = setup({ 'GET /api/persona/photos': PHOTOS });
+    const result = await call('persona_media', { action: 'photos', persona: MARIA, limit: 3 });
+    expect(result.isError).toBe(true);
+    expect(result.text).toContain('limit');
+    expect(seen.filter((entry) => entry.path.startsWith('/api/persona/photos'))).toEqual([]);
+  });
+
+  it('reports a malformed gallery as an error instead of passing it on', async () => {
+    const { call } = setup({ 'GET /api/persona/photos': { success: true, mainUrl: null, photos: [{ id: 'x' }], limit: 20 } });
+    const result = await call('persona_media', { action: 'photos', persona: MARIA });
+    expect(result.isError).toBe(true);
+    expect(result.text).toContain('Malformed response');
+  });
+});
+
 describe('persona_media render_prompt', () => {
   const rendered = { success: true, prompt: 'Edit the reference photo.', suggestedDescription: 'navy blazer, city street', cardVersion: 1 };
 

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createSupabaseServiceClient } from '@/lib/supabase/service';
+import { requireSupabaseSession } from '@/lib/request-auth';
 import { logger } from '@/lib/logger';
 import { withApiErrorReporting, resolveReportingUserId } from '@/lib/api-error-reporting';
 import { photoInternalError, photoNotFound, resolveOwnedPhoto, type PhotoRouteContext } from '../../owned-photo';
@@ -8,7 +9,9 @@ import { photoInternalError, photoNotFound, resolveOwnedPhoto, type PhotoRouteCo
 const POST_ROUTE = 'POST /api/persona/photos/[id]/main';
 
 async function postHandler(request: Request, context: PhotoRouteContext): Promise<NextResponse> {
-  const owned = await resolveOwnedPhoto(request, context, POST_ROUTE);
+  const { auth, error: authError } = await requireSupabaseSession(request);
+  if (authError || !auth) return authError;
+  const owned = await resolveOwnedPhoto(request, auth, context, POST_ROUTE);
   if (owned instanceof NextResponse) return owned;
   const supabase: SupabaseClient = createSupabaseServiceClient();
   const { error } = await supabase.rpc('set_persona_main_photo', {

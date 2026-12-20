@@ -112,6 +112,15 @@
     "GET /api/experiments/tests/current": {
       "kind": "web-only"
     },
+    "POST /api/persona/photos": {
+      "kind": "web-only"
+    },
+    "POST /api/persona/photos/[id]/main": {
+      "kind": "web-only"
+    },
+    "DELETE /api/persona/photos/[id]": {
+      "kind": "web-only"
+    },
     "GET /api/experiments/tests/ended": {
       "kind": "web-only"
     }

@@ -1,7 +1,7 @@
 {
   "purpose": "Bytes each tool costs in tools/list. Only ever goes down: raising an entry is a deliberate change reviewed with the reason in the pull request.",
   "toolCount": 26,
-  "totalBytes": 71250,
+  "totalBytes": 71215,
   "tools": {
     "accounts": 1382,
     "accounts_write": 2982,
@@ -12,7 +12,7 @@
     "live_write": 1820,
     "persona_bible": 1197,
     "persona_bible_write": 3502,
-    "persona_media": 3111,
+    "persona_media": 3161,
     "persona_memory": 1770,
     "persona_memory_write": 2099,
     "personas": 1395,

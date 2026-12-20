@@ -6,7 +6,7 @@ import { getPersonaPublishingAccounts } from './client-publishing-accounts.js';
 import { MalformedContractResponseError } from './contract-response.js';
 import { handlePersonaDelete } from './persona-delete.js';
 import { personaImageSource } from './image-sources.js';
-import { GetCardShape, RenderPromptShape, handleGetPersonaCard, handleRenderPersonaPrompt } from './persona-card-actions.js';
+import { GetCardShape, RenderPromptShape, handleGetPersonaCard, handleListPersonaPhotos, handleRenderPersonaPrompt } from './persona-card-actions.js';
 import { UpdatePersonaShape, handleUpdatePersona } from './persona-update.js';
 import { PERSONA_REF, personaRefShape, withPersona } from './refs.js';
 import { withRecipeNudge, type RecipeSession } from './recipe-session.js';
@@ -136,6 +136,7 @@ export function registerPersonaTools(server: McpServer, client: PostEngineerClie
 const MEDIA_SPECS = {
   get_card: personaRefShape(GetCardShape),
   render_prompt: personaRefShape(RenderPromptShape),
+  photos: personaRefShape(GetCardShape),
 };
 
 export function registerPersonaMediaTools(server: McpServer, client: PostEngineerClient): void {
@@ -143,14 +144,15 @@ export function registerPersonaMediaTools(server: McpServer, client: PostEnginee
     server,
     'persona_media',
     actionDescription(
-      `A persona's identity card, read-only. get_card: the persona's identity card (set with personas_write (action: update) identityCard), or null. render_prompt: renders a deterministic image-edit prompt from the card plus a scene (style, outfit, pose, setting, lighting, framing) and returns { prompt, suggestedDescription }; it is advice for YOUR image tool, nothing is generated or stored. The card describes a real person's physical traits: nude or sexualised clothing is rejected, and the server cannot police what your image tool makes. The card is set with personas_write (action: update) identityCard.`,
+      `A persona's identity card and photos, read-only. photos: main and gallery photo links (1h), the face reference for YOUR image tool; added in the web app. get_card: the persona's identity card (set with personas_write (action: update) identityCard), or null. render_prompt: renders a deterministic image-edit prompt from the card plus a scene (style, outfit, pose, setting, lighting, framing) and returns { prompt, suggestedDescription }; it is advice for YOUR image tool, nothing is generated or stored. The card describes a real person's physical traits: nude or sexualised clothing is rejected, and the server cannot police what your image tool makes.`,
       MEDIA_SPECS,
     ),
     MEDIA_SPECS,
-    titled(READ_ONLY_LOCAL, "Read a persona's identity card"),
+    titled(READ_ONLY_LOCAL, "Read a persona's identity card and photos"),
     {
       get_card: (args) => withPersona(client, args, (resolved) => handleGetPersonaCard(client, resolved)),
       render_prompt: (args) => withPersona(client, args, (resolved) => handleRenderPersonaPrompt(client, resolved)),
+      photos: (args) => withPersona(client, args, (resolved) => handleListPersonaPhotos(client, resolved)),
     },
   );
 }

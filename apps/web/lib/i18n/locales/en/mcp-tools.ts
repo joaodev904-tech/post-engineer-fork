@@ -5,7 +5,7 @@ export const mcpToolDescEn = {
   toolDescPersonaBibleWrite: 'Write the persona bible or propose a change backed by a test',
   toolDescPersonaMemory: 'Shared memory of a persona: the context pack and the learnings every agent reads',
   toolDescPersonaMemoryWrite: 'Add, change and delete the learnings in a persona memory',
-  toolDescPersonaMedia: "A persona's identity card and the image prompts rendered from it",
+  toolDescPersonaMedia: "A persona's identity card, the image prompts rendered from it and its reference photos",
   toolDescAccounts: 'Your social accounts and the ids every publish asks for',
   toolDescAccountsWrite: 'Connect and disconnect accounts and choose where a persona publishes',
   toolDescToolConfig: 'Saved search and stock tool setup — keys stored encrypted, never shown back',

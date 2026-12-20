@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createSupabaseServiceClient } from '@/lib/supabase/service';
+import { requireSupabaseSession } from '@/lib/request-auth';
 import { applyRateLimit, CALLER_RATE_LIMITS, RATE_LIMITS, profileForCaller } from '@/lib/rate-limit';
 import { apiErrorResponse } from '@/lib/api-error';
 import { ERROR_CODES, formatErrorMessage } from '@/lib/error-codes';
@@ -56,8 +57,8 @@ async function getHandler(request: Request): Promise<NextResponse> {
 }
 
 async function postHandler(request: Request): Promise<NextResponse> {
-  const auth = await personaRouteSession(request, POST_ROUTE);
-  if (auth instanceof NextResponse) return auth;
+  const { auth, error: authError } = await requireSupabaseSession(request);
+  if (authError || !auth) return authError;
   const limited = await applyRateLimit(request, RATE_LIMITS.personaWrite, auth.userId);
   if (limited) return limited;
 

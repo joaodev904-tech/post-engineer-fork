@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import type { PostEngineerClient } from './client.js';
-import { getPersonaIdentityCard, renderPersonaIdentityPrompt } from './client-persona-card.js';
+import { getPersonaIdentityCard, listPersonaPhotos, renderPersonaIdentityPrompt } from './client-persona-card.js';
 import {
   IDENTITY_CARD_MAX_BYTES,
   IDENTITY_DESCRIPTION_MAX_LENGTH,
@@ -31,6 +31,10 @@ export const RenderPromptShape = {
 
 export async function handleGetPersonaCard(client: PostEngineerClient, args: { personaId: string }): Promise<McpToolResponse> {
   return handleLibraryCall('persona_media', 'get_card', async () => getPersonaIdentityCard(client, args.personaId));
+}
+
+export async function handleListPersonaPhotos(client: PostEngineerClient, args: { personaId: string }): Promise<McpToolResponse> {
+  return handleLibraryCall('persona_media', 'photos', async () => listPersonaPhotos(client, args.personaId));
 }
 
 export async function handleRenderPersonaPrompt(

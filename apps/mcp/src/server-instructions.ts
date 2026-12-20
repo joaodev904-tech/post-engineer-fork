@@ -15,7 +15,7 @@ export const POINTER_PERSONA_ACCOUNTS =
   'To rebind the accounts a persona publishes to, use accounts_write (action: set_persona_publishing); personas (action: get) only shows them.';
 
 export const POINTER_IMAGES =
-  'A persona\'s photo is set with personas_write (action: create or update); its identity card lives in persona_media.';
+  'A persona\'s photo is set with personas_write (action: create or update); its identity card and photo gallery live in persona_media.';
 
 export const POINTER_POSTS_SCHEDULES =
   'To read a post\'s status, links or publish results, use posts; to list or read a slot, use schedules; to cancel, retitle or delete a slot, use schedules_write.';

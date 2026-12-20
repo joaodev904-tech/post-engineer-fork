@@ -6,6 +6,7 @@ import {
   renderPersonaIdentityPrompt as renderPersonaIdentityPromptContract,
   type Scene,
 } from './contracts/persona-identity-card.js';
+import { listPersonaPhotos as listPersonaPhotosContract } from './contracts/persona-photos.js';
 
 export async function getPersonaIdentityCard(
   client: PostEngineerClient,
@@ -30,4 +31,16 @@ export async function renderPersonaIdentityPrompt(
     'render persona identity prompt',
   );
   return parseContractResponse(renderPersonaIdentityPromptContract, raw);
+}
+
+export async function listPersonaPhotos(
+  client: PostEngineerClient,
+  personaId: string,
+): Promise<ResponseOf<typeof listPersonaPhotosContract>> {
+  const raw = await client.request(
+    `/api/persona/photos?personaId=${encodeURIComponent(personaId)}`,
+    { method: 'GET', headers: client.getHeaders() },
+    'list persona photos',
+  );
+  return parseContractResponse(listPersonaPhotosContract, raw);
 }

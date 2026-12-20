@@ -30,7 +30,7 @@ vi.mock('../analytics.js', async (importOriginal) => {
 const ACTIONS: Record<string, string[]> = {
   personas: ['list', 'get', 'get_pipeline'],
   personas_write: ['create', 'update', 'delete', 'set_pipeline'],
-  persona_media: ['get_card', 'render_prompt'],
+  persona_media: ['get_card', 'render_prompt', 'photos'],
   persona_bible: ['get', 'history'],
   persona_bible_write: ['set', 'propose'],
   persona_memory: ['context', 'list'],

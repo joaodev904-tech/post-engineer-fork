@@ -23,6 +23,12 @@
       "action": "render_prompt"
     }
   ],
+  "GET /api/persona/photos": [
+    {
+      "tool": "persona_media",
+      "action": "photos"
+    }
+  ],
   "GET /api/persona/list": [
     {
       "tool": "personas",
