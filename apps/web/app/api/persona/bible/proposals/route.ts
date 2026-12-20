@@ -12,7 +12,7 @@ import { requireSupabaseSession } from '@/lib/request-auth';
 import { apiErrorResponse } from '@/lib/api-error';
 import { ERROR_CODES } from '@/lib/error-codes';
 import { listProposalViews, proposeBibleChange, type ProposeResult } from '@/lib/persona-bible-proposals';
-import { proposalFailed, proposalTestUsed } from '@/lib/persona-bible-proposal-responses';
+import { proposalFailed, proposalNotBacked, proposalTestUsed } from '@/lib/persona-bible-proposal-responses';
 
 const GET_ROUTE = 'GET /api/persona/bible/proposals';
 const POST_ROUTE = 'POST /api/persona/bible/proposals';
@@ -41,6 +41,7 @@ async function getHandler(request: Request): Promise<NextResponse> {
 function proposeRefusal(result: Exclude<ProposeResult, { kind: 'proposed' }>): NextResponse {
   if (result.kind === 'persona_not_found') return personaNotFound(POST_ROUTE);
   if (result.kind === 'test_used') return proposalTestUsed(POST_ROUTE);
+  if (result.kind === 'not_backed') return proposalNotBacked(POST_ROUTE, result.message);
   return personaValidationError(POST_ROUTE, result.message, result.field);
 }
 

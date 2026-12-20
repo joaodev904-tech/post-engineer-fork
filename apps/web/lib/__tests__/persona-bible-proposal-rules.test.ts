@@ -14,6 +14,7 @@ import {
   changedBibleFields,
   proposalAutoApplies,
   proposalBoundsError,
+  proposalNotBackedError,
   type PersonaBible,
 } from '@/lib/contracts/persona-bible';
 
@@ -55,6 +56,20 @@ describe('proposalAutoApplies', () => {
     expect(proposalAutoApplies('hook', { exampleHooks: null })).toBe(false);
     expect(proposalAutoApplies('title', { notes: 'short titles' })).toBe(false);
     expect(proposalAutoApplies('thumbnail', { exampleHooks: ['why?'] })).toBe(false);
+  });
+});
+
+describe('proposalNotBackedError', () => {
+  it('lets a test change the lists its variable backs, text fields and core fields', () => {
+    expect(proposalNotBackedError('hook', { exampleHooks: ['why?'], catchphrases: null })).toBeNull();
+    expect(proposalNotBackedError('title', { pillars: ['taxes'], tone: 'warm' })).toBeNull();
+    expect(proposalNotBackedError('thumbnail', { notes: 'faces', values: ['honesty'] })).toBeNull();
+  });
+
+  it('names the first changed style list the variable does not back and what it backs', () => {
+    expect(proposalNotBackedError('hook', { pillars: ['taxes'] })).toBe('changes.pillars: a hook test does not back pillars; a hook test backs exampleHooks, catchphrases.');
+    expect(proposalNotBackedError('title', { tone: 'warm', catchphrases: null })).toBe('changes.catchphrases: a title test does not back catchphrases; a title test backs exampleHooks, pillars.');
+    expect(proposalNotBackedError('thumbnail', { exampleHooks: ['why?'] })).toBe('changes.exampleHooks: a thumbnail test does not back exampleHooks; a thumbnail test backs no list field.');
   });
 });
 

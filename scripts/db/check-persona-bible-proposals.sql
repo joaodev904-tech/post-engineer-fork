@@ -137,8 +137,13 @@ select pg_temp.expect_state(
 
 select pg_temp.expect_state(
   $$select * from public.decide_persona_bible_proposal('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
-    (select id from public.persona_bible_proposals), 'auto', '{"version": 1, "tone": "warm"}', '2026-11-01T00:00:00Z', 'test ana', null)$$,
+    (select id from public.persona_bible_proposals), 'owner', '{"version": 1, "tone": "warm"}', '2026-11-01T00:00:00Z', 'test ana', null)$$,
   'PT412', 'a bible that changed since it was read is not overwritten');
+
+select pg_temp.expect_state(
+  $$select * from public.decide_persona_bible_proposal('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
+    (select id from public.persona_bible_proposals), 'auto', '{"version": 1, "tone": "warm"}', '2026-12-01T00:00:00Z', 'test ana', null)$$,
+  'PT403', 'an agent never applies a text change');
 
 select pg_temp.expect_state(
   $$select * from public.decide_persona_bible_proposal('cccccccc-cccc-cccc-cccc-cccccccccccc',
@@ -152,9 +157,9 @@ select pg_temp.expect_state(
 
 select pg_temp.expect_value(
   $$select status || ':' || decided_by || ':' || applied_version from public.decide_persona_bible_proposal('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
-    (select id from public.persona_bible_proposals), 'auto', '{"version": 1, "tone": "warm"}', '2026-12-01T00:00:00Z', 'test ana',
+    (select id from public.persona_bible_proposals), 'owner', '{"version": 1, "tone": "warm"}', '2026-12-01T00:00:00Z', 'test ana',
     array['eeeeeeee-eeee-eeee-eeee-eeeeeeeeee01']::uuid[])$$,
-  'applied:auto:1', 'an applied proposal saves a bible version');
+  'applied:owner:1', 'the owner applies a text change and it saves a bible version');
 
 select pg_temp.expect_value(
   $$select bible ->> 'tone' from public.personas where id = 'dddddddd-dddd-dddd-dddd-dddddddddd61'$$,
@@ -163,7 +168,7 @@ select pg_temp.expect_value(
 select pg_temp.expect_value(
   $$select author || ':' || reason || ':' || cardinality(evidence_post_ids) from public.persona_bible_versions
     where persona_id = 'dddddddd-dddd-dddd-dddd-dddddddddd61'$$,
-  'agent:test fiction:1', 'the version cites the test and its posts as the agent');
+  'agent:test ana:1', 'the version cites the test and its posts as the agent');
 
 select pg_temp.expect_state(
   $$select * from public.decide_persona_bible_proposal('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
@@ -202,5 +207,35 @@ delete from public.personas where id = 'dddddddd-dddd-dddd-dddd-dddddddddd61';
 select pg_temp.expect_value(
   $$select count(*)::text from public.persona_bible_proposals$$,
   '0', 'deleting the persona deletes its proposals');
+
+select pg_temp.expect_value(
+  $$select pg_temp.queue('dddddddd-dddd-dddd-dddd-dddddddddd62', 'UC-bia', 'bia-three')$$,
+  'running', 'a new test of the persona starts');
+
+select pg_temp.finish('bia-three', 'clear');
+
+select pg_temp.expect_value(
+  $$select status from public.propose_persona_bible_change('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'dddddddd-dddd-dddd-dddd-dddddddddd62',
+    pg_temp.id_of('bia-three'), '{"exampleHooks": ["why?"], "notes": "ask first"}', 'style', 'test bia')$$,
+  'pending', 'a list change with a text change is proposed');
+
+create function pg_temp.auto_decide()
+returns text
+language sql
+as $$
+  select status || ':' || decided_by || ':' || applied_version from public.decide_persona_bible_proposal('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
+    (select id from public.persona_bible_proposals), 'auto', '{"version": 1, "exampleHooks": ["why?"]}', null, 'test bia', null);
+$$;
+
+select pg_temp.expect_state($$select pg_temp.auto_decide()$$, 'PT403', 'an agent never applies a change that carries a text field');
+
+update public.persona_bible_proposals set changes = '{"exampleHooks": null}';
+select pg_temp.expect_state($$select pg_temp.auto_decide()$$, 'PT403', 'an agent never applies a removal');
+
+update public.persona_bible_proposals set changes = '{"values": ["honesty"]}', layer = 'core';
+select pg_temp.expect_state($$select pg_temp.auto_decide()$$, 'PT403', 'an agent never applies a core change');
+
+update public.persona_bible_proposals set changes = '{"exampleHooks": ["why?"]}', layer = 'style';
+select pg_temp.expect_value($$select pg_temp.auto_decide()$$, 'applied:auto:1', 'an agent applies a style list change');
 
 rollback;
