@@ -31,7 +31,7 @@ interface LinkedPost {
   publishedAt: string | null;
 }
 
-async function linkedPosts(supabase: SupabaseClient, userId: string, testId: string): Promise<LinkedPost[]> {
+export async function linkedPosts(supabase: SupabaseClient, userId: string, testId: string): Promise<LinkedPost[]> {
   const assignments = await supabase.from('experiment_assignments').select('id, arm').eq('experiment_id', testId).eq('user_id', userId);
   if (assignments.error) throw new Error(`experiment assignment read failed: ${assignments.error.message}`);
   const parsedAssignments = z.array(AssignmentRowSchema).safeParse(assignments.data);
