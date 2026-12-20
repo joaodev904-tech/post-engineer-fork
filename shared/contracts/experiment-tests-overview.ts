@@ -24,7 +24,7 @@ export type EndedTestsQuery = z.infer<typeof EndedTestsQuerySchema>;
 
 const ArmCountsSchema = z.object({ a: z.number().int().nonnegative(), b: z.number().int().nonnegative() });
 
-export const RunningTestSchema = z.object({
+const RunningTestSchema = z.object({
   test: ExperimentTestSchema,
   posts: ArmCountsSchema,
   nextArm: z.enum(EXPERIMENT_ARMS).nullable(),
@@ -41,7 +41,7 @@ export const CurrentTestsResponseSchema = z.object({
 
 export type CurrentTests = z.infer<typeof CurrentTestsResponseSchema>;
 
-export const TestProposalLinkSchema = z.object({
+const TestProposalLinkSchema = z.object({
   id: z.string(),
   status: z.enum(PERSONA_BIBLE_PROPOSAL_STATUSES),
   layer: z.enum(PERSONA_BIBLE_LAYERS),
@@ -50,7 +50,7 @@ export const TestProposalLinkSchema = z.object({
 
 export type TestProposalLink = z.infer<typeof TestProposalLinkSchema>;
 
-export const EndedTestSchema = z.object({
+const EndedTestSchema = z.object({
   test: ExperimentTestSchema,
   memoryId: z.string().nullable(),
   proposal: TestProposalLinkSchema.nullable(),

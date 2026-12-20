@@ -34,18 +34,18 @@ function testRow(id: string, status: string, queuePosition: number) {
     ended_at: status === 'finished' || status === 'stopped' ? '2026-12-10T00:00:00Z' : null,
     result: finished
       ? {
-          metric: 'views_lift',
-          window: '7d',
-          pairs: 6,
-          label: 'clear',
-          leader: 'b',
-          pValue: 0.03,
-          difference: 120,
-          arms: {
-            a: { posts: 6, median: 100, lift: null, pValue: null, label: 'insufficient', direction: null },
-            b: { posts: 6, median: 220, lift: null, pValue: null, label: 'insufficient', direction: null },
-          },
-        }
+        metric: 'views_lift',
+        window: '7d',
+        pairs: 6,
+        label: 'clear',
+        leader: 'b',
+        pValue: 0.03,
+        difference: 120,
+        arms: {
+          a: { posts: 6, median: 100, lift: null, pValue: null, label: 'insufficient', direction: null },
+          b: { posts: 6, median: 220, lift: null, pValue: null, label: 'insufficient', direction: null },
+        },
+      }
       : null,
   };
 }

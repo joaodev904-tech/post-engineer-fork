@@ -52,13 +52,13 @@ afterEach(() => {
 
 describe('useStopTestMutation', () => {
   it('drops a queued test from the cache before the answer and rolls back on failure', async () => {
-    let release: (response: Response) => void = () => undefined;
+    let release: ((response: Response) => void) | undefined;
     vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((resolve) => { release = resolve; })));
     const { client, wrapper, invalidate } = setup();
     const { result } = renderHook(() => useStopTestMutation(PERSONA_ID), { wrapper });
     act(() => result.current.mutate('test-1'));
     await waitFor(() => expect(client.getQueryData<CurrentTests>(['experiment-tests-current', PERSONA_ID])?.queued).toEqual([]));
-    act(() => release(Response.json({ success: false }, { status: 500 })));
+    act(() => release?.(Response.json({ success: false }, { status: 500 })));
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect(client.getQueryData<CurrentTests>(['experiment-tests-current', PERSONA_ID])?.queued).toEqual([TEST]);
     expect(invalidatedKeys(invalidate)).toEqual(expect.arrayContaining([['experiment-tests-current', PERSONA_ID], ['experiment-tests-ended', PERSONA_ID]]));
