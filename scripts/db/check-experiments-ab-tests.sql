@@ -166,6 +166,24 @@ select pg_temp.expect_value(
     from generate_series(1, 6) as n$$,
   'a1,b1,b2,a2,a3,b3', 'variants alternate in balanced pairs');
 
+select pg_temp.expect_value(
+  $$select string_agg(a_count || '/' || b_count || '/' || coalesce(next_arm, 'none'), ',')
+    from public.experiment_progress('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', array[pg_temp.id_of('one'), pg_temp.id_of('two')])$$,
+  '3/3/b', 'the progress read counts each arm and names the arm the next assignment would get, for running tests only');
+
+select pg_temp.expect_value(
+  $$select count(*)::text from public.experiment_assignments where experiment_id = pg_temp.id_of('one')$$,
+  '6', 'reading the progress hands out no assignment');
+
+select pg_temp.expect_value(
+  $$select count(*)::text from public.experiment_progress('cccccccc-cccc-cccc-cccc-cccccccccccc', array[pg_temp.id_of('one')])$$,
+  '0', 'another user reads no progress of this test');
+
+select pg_temp.expect_value(
+  $$select string_agg(coalesce(public.experiment_pick_arm(a, b, 6), 'none'), ',' order by a, b)
+    from (values (0, 0), (0, 1), (1, 0), (1, 1), (2, 6), (6, 2), (6, 6)) as v(a, b)$$,
+  'a,a,b,b,a,b,none', 'the arm pick fills the emptier arm, alternates on a tie and stops at the target');
+
 select pg_temp.expect_state(
   $$select pg_temp.assign('cccccccc-cccc-cccc-cccc-cccccccccccc', 'dddddddd-dddd-dddd-dddd-dddddddddd01', 'UC-ana')$$,
   'PT404', 'another user gets no variant of this test');
@@ -208,6 +226,11 @@ select pg_temp.expect_value(
   $$select string_agg(pg_temp.assign('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'dddddddd-dddd-dddd-dddd-dddddddddd01', 'UC-ana'), ',' order by n)
     from generate_series(1, 7) as n$$,
   'b5,a5,a6,b6,b7,a7,none', 'no variant is handed out once both arms reach the target');
+
+select pg_temp.expect_value(
+  $$select a_count || '/' || b_count || '/' || coalesce(next_arm, 'none')
+    from public.experiment_progress('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', array[pg_temp.id_of('one')])$$,
+  '6/6/none', 'the progress read names no next arm once both arms reach the target');
 
 select pg_temp.expect_state(
   $$insert into public.scheduled_posts (schedule_id, user_id, slot_at, status, title, media_kind, media_ref, experiment_assignment_id)
@@ -310,6 +333,9 @@ select pg_temp.expect_value(
         and not has_function_privilege('authenticated', 'public.stop_experiment(uuid, uuid, text)', 'execute')
         and not has_function_privilege('authenticated', 'public.finish_experiment(uuid, uuid, jsonb)', 'execute')
         and not has_function_privilege('anon', 'public.experiment_start_next(uuid, text, text)', 'execute')
+        and not has_function_privilege('authenticated', 'public.experiment_progress(uuid, uuid[])', 'execute')
+        and not has_function_privilege('anon', 'public.experiment_arm_counts(uuid)', 'execute')
+        and has_function_privilege('service_role', 'public.experiment_progress(uuid, uuid[])', 'execute')
         and has_function_privilege('service_role', 'public.assign_experiment_variant(uuid, uuid, text, text, integer)', 'execute'))::text$$,
   'true', 'owners only read tests and every write is for the service role only');
 
