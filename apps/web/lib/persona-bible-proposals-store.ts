@@ -56,7 +56,8 @@ export type DecideProposalOutcome =
   | { kind: 'decided'; row: ProposalRow }
   | { kind: 'not_found' }
   | { kind: 'already_decided' }
-  | { kind: 'bible_changed' };
+  | { kind: 'bible_changed' }
+  | { kind: 'owner_required' };
 
 export interface ProposalDecision {
   proposalId: string;
@@ -67,7 +68,7 @@ export interface ProposalDecision {
   evidencePostIds: string[] | null;
 }
 
-const RPC_CODES = { notFound: 'PT404', notEligible: 'PT422', conflict: 'PT409', stale: 'PT412' } as const;
+const RPC_CODES = { notFound: 'PT404', notEligible: 'PT422', conflict: 'PT409', stale: 'PT412', ownerOnly: 'PT403' } as const;
 
 function parseRows(data: unknown, what: string): ProposalRow[] {
   const rows = z.array(ProposalRowSchema).safeParse(data);
@@ -131,6 +132,7 @@ export async function decideProposal(supabase: SupabaseClient, userId: string, d
   if (error?.code === RPC_CODES.notFound) return { kind: 'not_found' };
   if (error?.code === RPC_CODES.conflict) return { kind: 'already_decided' };
   if (error?.code === RPC_CODES.stale) return { kind: 'bible_changed' };
+  if (error?.code === RPC_CODES.ownerOnly) return { kind: 'owner_required' };
   if (error) throw new Error(`bible proposal decision failed: ${error.message}`);
   return { kind: 'decided', row: singleRow(data, 'decide_persona_bible_proposal') };
 }

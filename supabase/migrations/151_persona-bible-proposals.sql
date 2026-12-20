@@ -99,6 +99,28 @@ create trigger experiments_owner_gate_update
   before update on public.experiments
   for each row execute function public.experiments_owner_gate();
 
+create or replace function public.personas_real_person_regate()
+returns trigger
+language plpgsql
+volatile
+security definer
+set search_path = public
+as $$
+begin
+  update public.experiments
+     set status = 'awaiting_owner'
+   where persona_id = new.id and status = 'queued';
+  return null;
+end;
+$$;
+
+drop trigger if exists personas_real_person_regate on public.personas;
+create trigger personas_real_person_regate
+  after update of is_real_person on public.personas
+  for each row
+  when (old.is_real_person is distinct from true and new.is_real_person)
+  execute function public.personas_real_person_regate();
+
 create or replace function public.decide_experiment(p_user_id uuid, p_experiment_id uuid, p_approve boolean)
 returns setof public.experiments
 language plpgsql
@@ -190,6 +212,7 @@ as $$
 declare
   v_proposal public.persona_bible_proposals%rowtype;
   v_saved_at timestamptz;
+  v_real_person boolean;
   v_version integer;
 begin
   if p_decided_by is null or p_decided_by not in ('owner', 'auto') then
@@ -214,12 +237,19 @@ begin
     return query select * from public.persona_bible_proposals pr where pr.id = p_proposal_id;
     return;
   end if;
-  select p.bible_updated_at into v_saved_at
+  select p.bible_updated_at, p.is_real_person into v_saved_at, v_real_person
   from public.personas p
   where p.id = v_proposal.persona_id and p.user_id = p_user_id
   for update;
   if not found then
     raise exception 'persona not found' using errcode = 'PT404';
+  end if;
+  if p_decided_by = 'auto' and (
+    v_proposal.layer <> 'style'
+    or v_real_person
+    or exists (select 1 from jsonb_each(v_proposal.changes) as change where jsonb_typeof(change.value) <> 'array')
+  ) then
+    raise exception 'only the owner applies this proposal' using errcode = 'PT403';
   end if;
   if v_saved_at is distinct from p_base_bible_updated_at then
     raise exception 'the bible changed since the proposal was read' using errcode = 'PT412';
@@ -243,6 +273,9 @@ alter function public.decide_persona_bible_proposal(uuid, uuid, text, jsonb, tim
 revoke execute on function public.experiments_owner_gate() from public;
 revoke execute on function public.experiments_owner_gate() from anon;
 revoke execute on function public.experiments_owner_gate() from authenticated;
+revoke execute on function public.personas_real_person_regate() from public;
+revoke execute on function public.personas_real_person_regate() from anon;
+revoke execute on function public.personas_real_person_regate() from authenticated;
 revoke execute on function public.decide_experiment(uuid, uuid, boolean) from public;
 revoke execute on function public.decide_experiment(uuid, uuid, boolean) from anon;
 revoke execute on function public.decide_experiment(uuid, uuid, boolean) from authenticated;
