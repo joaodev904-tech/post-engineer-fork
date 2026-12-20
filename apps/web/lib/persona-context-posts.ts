@@ -17,6 +17,8 @@ import { youtubeThumbnailUrl } from '@/lib/publish-embed';
 import { resolveCustomThumbnailUrl } from '@/lib/post-detail-media';
 import { loadPostThumbnailTags } from '@/lib/post-thumbnail-tags';
 import { loadPostsSpokenText } from '@/lib/post-captions/spoken-text';
+import { thumbnailCtrByPost } from '@/lib/thumbnail-ctr/ctr';
+import { loadCtrDays } from '@/lib/thumbnail-ctr/ctr-store';
 import {
   CONTEXT_METRIC_COLUMNS,
   ContextMetricRowSchema,
@@ -128,6 +130,10 @@ async function readLiftViews(
   return liftViewsByPost(rows);
 }
 
+function publishedTimes(rows: readonly ContextPostRow[]): Map<string, string> {
+  return new Map(rows.flatMap((row) => (row.status === 'published' && row.published_at !== null ? [[row.id, row.published_at] as const] : [])));
+}
+
 function thumbnailUrlFor(supabase: SupabaseClient, userId: string, row: ContextPostRow): Promise<string | null> {
   const published = row.status === 'published' ? youtubeThumbnailUrl(resolvePublishLinks(row.publish_outcomes)) : null;
   if (published !== null) return Promise.resolve(published);
@@ -161,15 +167,18 @@ export async function recentPersonaPosts(
   const postIds = rows.map((row) => row.id);
   const baseline = await baselinePostIds(supabase, userId, scheduleIds);
   if (baseline === null) return null;
+  const publishedAt = publishedTimes(rows);
   try {
-    const [metrics, liftViews, tags, spoken, thumbnails] = await Promise.all([
+    const [metrics, liftViews, tags, spoken, thumbnails, ctrDays] = await Promise.all([
       readPostMetrics(supabase, userId, postIds),
       readLiftViews(supabase, userId, personaId, [...new Set([...postIds, ...baseline])]),
       loadPostThumbnailTags(supabase, postIds),
       loadPostsSpokenText(supabase, postIds, now),
       Promise.all(rows.map((row) => thumbnailUrlFor(supabase, userId, row))),
+      loadCtrDays(supabase, userId, null, [...publishedAt.keys()]),
     ]);
     const totals = totalsByPost(metrics);
+    const thumbnailCtr = thumbnailCtrByPost(ctrDays, publishedAt, now);
     return rows.map((row, index) => {
       const total = totals.get(row.id);
       const caption = spoken.get(row.id);
@@ -189,6 +198,7 @@ export async function recentPersonaPosts(
         scriptMismatch: caption === undefined ? null : caption.scriptMismatch,
         averageViewPercentage: total === undefined ? null : total.averageViewPercentage,
         viewsLift: row.status === 'published' && liftViews !== null ? viewsLiftFor(row.id, baseline, liftViews) : null,
+        thumbnailCtr: thumbnailCtr.get(row.id) ?? null,
       };
     });
   } catch (error) {

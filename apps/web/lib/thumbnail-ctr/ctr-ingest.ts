@@ -66,10 +66,14 @@ function isDue(job: StoredReportingJob | undefined, now: Date): boolean {
   return now.getTime() - Date.parse(job.checkedAt) >= REPORTING_CHECK_INTERVAL_MS;
 }
 
+function checkedAtMs(job: StoredReportingJob | undefined): number {
+  return job === undefined ? Number.NEGATIVE_INFINITY : Date.parse(job.checkedAt);
+}
+
 function dueAccounts(accounts: readonly string[], jobs: ReadonlyMap<string, StoredReportingJob>, now: Date): string[] {
   return accounts
     .filter((accountId) => isDue(jobs.get(accountId), now))
-    .sort((left, right) => (jobs.get(left)?.checkedAt ?? '').localeCompare(jobs.get(right)?.checkedAt ?? ''))
+    .sort((left, right) => checkedAtMs(jobs.get(left)) - checkedAtMs(jobs.get(right)))
     .slice(0, REPORTING_ACCOUNTS_PER_RUN);
 }
 

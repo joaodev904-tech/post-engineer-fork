@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { ExperimentResultSchema } from '@/lib/contracts/experiment-tests';
 import { evaluatePartialTest, evaluateTest, type EvaluatedTest, type MeasuredTestPost } from '../ab-evaluate';
 
-const BASELINE = { views: [100, 100, 100, 100, 100], retention: [50, 50, 50, 50, 50] };
+const BASELINE = { views: [100, 100, 100, 100, 100], retention: [50, 50, 50, 50, 50], thumbnailCtr: [] };
 
 function post(arm: 'a' | 'b', day: number, views: number | null, retention: number | null): MeasuredTestPost {
-  return { postId: `${arm}-${day}`, arm, publishedAt: `2026-12-${String(day).padStart(2, '0')}T10:00:00Z`, views, retention };
+  return { postId: `${arm}-${day}`, arm, publishedAt: `2026-12-${String(day).padStart(2, '0')}T10:00:00Z`, views, retention, thumbnailCtr: null };
 }
 
 function arms(aViews: number[], bViews: number[]): MeasuredTestPost[] {
@@ -28,7 +28,7 @@ describe('evaluateTest', () => {
 
   it('finishes a views test on raw 7d views without an account baseline, leaving the arm lift empty', () => {
     const posts = arms([100, 100, 100, 100, 100, 100], [200, 200, 200, 200, 200, 200]);
-    const result = evaluateTest({ metric: 'views_lift', targetPerVariant: 6 }, posts, { views: [100, 100, 100, 100], retention: [] });
+    const result = evaluateTest({ metric: 'views_lift', targetPerVariant: 6 }, posts, { views: [100, 100, 100, 100], retention: [], thumbnailCtr: [] });
     expect(result).toMatchObject({ pairs: 6, label: 'clear', leader: 'b', difference: 100 });
     expect(result?.arms.a).toMatchObject({ median: 100, lift: null, pValue: null, label: 'insufficient', direction: null });
     expect(result?.arms.b).toMatchObject({ median: 200, lift: null, pValue: null, label: 'insufficient', direction: null });
@@ -54,7 +54,7 @@ describe('evaluateTest', () => {
   it('pairs the same posts whatever the account baseline, so the leader never depends on it', () => {
     const posts = arms([80, 90, 70, 85, 95, 75], [200, 210, 190, 220, 230, 205]);
     const withBaseline = evaluateTest({ metric: 'views_lift', targetPerVariant: 6 }, posts, BASELINE);
-    const otherBaseline = evaluateTest({ metric: 'views_lift', targetPerVariant: 6 }, posts, { views: [400, 400, 400, 400, 400], retention: [] });
+    const otherBaseline = evaluateTest({ metric: 'views_lift', targetPerVariant: 6 }, posts, { views: [400, 400, 400, 400, 400], retention: [], thumbnailCtr: [] });
     expect(otherBaseline).toMatchObject({ label: withBaseline?.label, leader: withBaseline?.leader, pValue: withBaseline?.pValue, difference: withBaseline?.difference });
     expect(otherBaseline?.arms.b).toMatchObject({ lift: 0.52 });
   });
@@ -88,7 +88,7 @@ describe('evaluateTest', () => {
       ...[60, 62, 58, 61, 63, 59].map((retention, index) => post('a', index * 2 + 1, 100, retention)),
       ...[40, 41, 39, 42, 38, 43].map((retention, index) => post('b', index * 2 + 2, 100, retention)),
     ];
-    const result = evaluateTest({ metric: 'retention', targetPerVariant: 6 }, posts, { views: [], retention: [] });
+    const result = evaluateTest({ metric: 'retention', targetPerVariant: 6 }, posts, { views: [], retention: [], thumbnailCtr: [] });
     expect(result?.arms.a).toMatchObject({ lift: null, pValue: null, label: 'insufficient', direction: null });
     expect(result?.leader).toBe('a');
   });
@@ -115,5 +115,34 @@ describe('evaluatePartialTest', () => {
     const posts = arms([80, 90, 70, 85, 95, 75], [200, 210, 190, 220, 230, 205]);
     const test: EvaluatedTest = { metric: 'views_lift', targetPerVariant: 6 };
     expect(evaluatePartialTest(test, posts, BASELINE)).toEqual(evaluateTest(test, posts, BASELINE));
+  });
+});
+
+describe('thumbnail CTR tests', () => {
+  function ctrPosts(aCtr: Array<number | null>, bCtr: Array<number | null>): MeasuredTestPost[] {
+    return [
+      ...aCtr.map((ctr, index) => ({ ...post('a', index * 2 + 1, 1000, 40), thumbnailCtr: ctr })),
+      ...bCtr.map((ctr, index) => ({ ...post('b', index * 2 + 2, 10, 40), thumbnailCtr: ctr })),
+    ];
+  }
+
+  it('scores a thumbnail test on CTR, not on views, with each arm against the account CTR median', () => {
+    const baseline = { views: [100, 100, 100, 100, 100], retention: [], thumbnailCtr: [4, 4, 4, 4, 4] };
+    const result = evaluateTest({ metric: 'thumbnail_ctr', targetPerVariant: 6 }, ctrPosts([3, 3.5, 3, 2.5, 3, 3.2], [6, 6.5, 5.5, 7, 6, 6.2]), baseline);
+    expect(ExperimentResultSchema.parse(result)).toEqual(result);
+    expect(result).toMatchObject({ metric: 'thumbnail_ctr', pairs: 6, label: 'clear', leader: 'b', difference: 3.1 });
+    expect(result?.arms.a).toMatchObject({ median: 3, lift: 0.75, direction: 'below' });
+    expect(result?.arms.b).toMatchObject({ median: 6.1, lift: 1.53, direction: 'above' });
+  });
+
+  it('waits while a post of the arm has no CTR yet', () => {
+    const posts = ctrPosts([3, 3, 3, 3, 3, null], [6, 6, 6, 6, 6, 6]);
+    expect(evaluateTest({ metric: 'thumbnail_ctr', targetPerVariant: 6 }, posts, BASELINE)).toBeNull();
+  });
+
+  it('leaves the arm lift empty without enough account posts with a CTR', () => {
+    const result = evaluatePartialTest({ metric: 'thumbnail_ctr', targetPerVariant: 6 }, ctrPosts([3, 4], [5, 6]), { ...BASELINE, thumbnailCtr: [4, 4] });
+    expect(result).toMatchObject({ pairs: 2, leader: 'b' });
+    expect(result.arms.a.lift).toBeNull();
   });
 });

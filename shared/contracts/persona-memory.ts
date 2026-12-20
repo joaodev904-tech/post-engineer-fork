@@ -98,6 +98,7 @@ const PersonaContextPostSchema = z.object({
   scriptMismatch: z.boolean().nullable(),
   averageViewPercentage: z.number().nullable(),
   viewsLift: z.number().nullable(),
+  thumbnailCtr: z.number().nullable(),
 });
 
 export type PersonaContextPost = z.infer<typeof PersonaContextPostSchema>;

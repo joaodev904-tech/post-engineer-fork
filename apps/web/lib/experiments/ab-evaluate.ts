@@ -16,11 +16,13 @@ export interface MeasuredTestPost {
   publishedAt: string;
   views: number | null;
   retention: number | null;
+  thumbnailCtr: number | null;
 }
 
 export interface AccountBaseline {
   views: readonly number[];
   retention: readonly number[];
+  thumbnailCtr: readonly number[];
 }
 
 export interface EvaluatedTest {
@@ -40,7 +42,15 @@ function baselineMedian(values: readonly number[]): number | null {
 }
 
 function metricValue(metric: ExperimentMetric, post: MeasuredTestPost): number | null {
-  return metric === 'retention' ? post.retention : post.views;
+  if (metric === 'retention') return post.retention;
+  if (metric === 'thumbnail_ctr') return post.thumbnailCtr;
+  return post.views;
+}
+
+function baselineValues(metric: ExperimentMetric, baseline: AccountBaseline): readonly number[] {
+  if (metric === 'retention') return baseline.retention;
+  if (metric === 'thumbnail_ctr') return baseline.thumbnailCtr;
+  return baseline.views;
 }
 
 function armValues(metric: ExperimentMetric, posts: readonly MeasuredTestPost[], arm: ExperimentArm, target: number): number[] {
@@ -84,7 +94,7 @@ function compareArms(metric: ExperimentMetric, a: readonly number[], b: readonly
   const pValue = signTestPValue(aWins, bWins);
   const medianA = median([...a]);
   const medianB = median([...b]);
-  const accountMedian = baselineMedian(metric === 'retention' ? baseline.retention : baseline.views);
+  const accountMedian = baselineMedian(baselineValues(metric, baseline));
   let leader: ExperimentArm | null = null;
   if (aWins !== bWins) leader = aWins > bWins ? 'a' : 'b';
   return {

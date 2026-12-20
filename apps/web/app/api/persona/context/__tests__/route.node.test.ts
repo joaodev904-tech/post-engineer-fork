@@ -63,7 +63,8 @@ type TableName =
   | 'post_metrics'
   | 'lift_metrics'
   | 'post_thumbnail_tags'
-  | 'post_captions';
+  | 'post_captions'
+  | 'post_thumbnail_ctr_days';
 type Tables = Partial<Record<TableName, FakeResult>>;
 
 function tableOf(call: FakeCall): TableName {
@@ -104,6 +105,7 @@ function setup(tables: Tables = {}) {
     baseline_posts: { data: [{ id: POST_A }] },
     post_thumbnail_tags: { data: [] },
     post_captions: { data: [] },
+    post_thumbnail_ctr_days: { data: [] },
     post_metrics: {
       data: [
         metric(POST_A, { views: 100, likes: 10, comments: 1, average_view_percentage: 40.04, collected_at: '2026-12-05T10:00:00Z' }),
@@ -173,6 +175,7 @@ describe('GET /api/persona/context', () => {
         scriptMismatch: null,
         averageViewPercentage: 55.1,
         viewsLift: null,
+        thumbnailCtr: null,
       },
       {
         id: POST_B,
@@ -190,6 +193,7 @@ describe('GET /api/persona/context', () => {
         scriptMismatch: null,
         averageViewPercentage: null,
         viewsLift: null,
+        thumbnailCtr: null,
       },
     ]);
     const memories = calls.find((call) => call.table === 'persona_memories') as FakeCall;
@@ -248,6 +252,29 @@ describe('GET /api/persona/context', () => {
     expect(post.description?.endsWith('…')).toBe(true);
     expect(Array.from(post.spokenText ?? 'missing')).toHaveLength(PERSONA_CONTEXT_SPOKEN_TEXT_MAX_CHARS);
     expect(post.spokenText?.startsWith('palavra palavra')).toBe(true);
+  });
+
+  it('adds the 7d thumbnail CTR of a published post, weighted by impressions', async () => {
+    const { calls } = setup({
+      post_thumbnail_ctr_days: {
+        data: [
+          { post_id: POST_A, report_date: '2026-12-04', impressions: 300, ctr: 0.05 },
+          { post_id: POST_A, report_date: '2026-12-05', impressions: 200, ctr: 0.08 },
+          { post_id: POST_A, report_date: '2026-12-11', impressions: 5000, ctr: 0.5 },
+        ],
+      },
+    });
+    const body = PersonaContextResponseSchema.parse(await (await GET(request())).json());
+    expect(body.recentPosts.map((post) => post.thumbnailCtr)).toEqual([6.2, null]);
+    const ctr = calls.find((call) => call.table === 'post_thumbnail_ctr_days') as FakeCall;
+    expect(opArgs(ctr, 'eq')).toEqual([['user_id', USER_ID]]);
+    expect(opArgs(ctr, 'in')).toEqual([['post_id', [POST_A]]]);
+  });
+
+  it('leaves the thumbnail CTR empty under the impression minimum', async () => {
+    setup({ post_thumbnail_ctr_days: { data: [{ post_id: POST_A, report_date: '2026-12-04', impressions: 99, ctr: 0.5 }] } });
+    const body = PersonaContextResponseSchema.parse(await (await GET(request())).json());
+    expect(body.recentPosts[0].thumbnailCtr).toBeNull();
   });
 
   it('leaves the lift empty with fewer than the compared minimum of other published posts', async () => {

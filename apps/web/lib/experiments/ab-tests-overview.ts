@@ -52,7 +52,7 @@ async function progressByTest(supabase: SupabaseClient, userId: string, tests: r
 
 async function runningView(supabase: SupabaseClient, userId: string, test: ExperimentTest, progress: ProgressRow | undefined): Promise<RunningTest> {
   if (progress === undefined) throw new Error(`no progress row for the running test ${test.id}`);
-  const measured = await measureTest(supabase, userId, test);
+  const measured = await measureTest(supabase, userId, test, new Date());
   return {
     test,
     posts: { a: progress.a_count, b: progress.b_count },
