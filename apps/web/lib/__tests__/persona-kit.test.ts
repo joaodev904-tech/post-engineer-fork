@@ -8,7 +8,7 @@ import {
 
 describe('persona kit steps', () => {
   it('lists the six steps in kit order', () => {
-    expect(PERSONA_KIT_STEPS).toEqual(['pipeline', 'identidade', 'personalidade', 'roteiros', 'contas', 'resultados']);
+    expect(PERSONA_KIT_STEPS).toEqual(['pipeline', 'identidade', 'personalidade', 'roteiros', 'contas', 'testes', 'resultados']);
   });
 
   it('accepts only known steps', () => {

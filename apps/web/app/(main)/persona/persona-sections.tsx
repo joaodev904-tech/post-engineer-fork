@@ -405,7 +405,7 @@ function PersonaMemoryItem({ memory, busy, onPin, onDelete }: PersonaMemoryItemP
   const { t, locale } = useI18n();
   const date = new Date(memory.createdAt).toLocaleDateString(locale === 'pt' ? 'pt-BR' : 'en-US');
   return (
-    <li className="rounded-xl border border-line p-3" data-testid={`persona-memory-item-${memory.id}`}>
+    <li id={`persona-memory-${memory.id}`} className="scroll-mt-20 rounded-xl border border-line p-3" data-testid={`persona-memory-item-${memory.id}`}>
       <div className="flex flex-wrap items-center gap-2">
         <Badge variant={MEMORY_KIND_BADGE_VARIANTS[memory.kind]}>{t(MEMORY_KIND_LABELS[memory.kind])}</Badge>
         {memory.pinned ? <span className="text-xs font-semibold text-accent">{t('personaMemory.pinned')}</span> : null}

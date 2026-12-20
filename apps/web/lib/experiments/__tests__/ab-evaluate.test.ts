@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ExperimentResultSchema } from '@/lib/contracts/experiment-tests';
-import { evaluateTest, type MeasuredTestPost } from '../ab-evaluate';
+import { evaluatePartialTest, evaluateTest, type EvaluatedTest, type MeasuredTestPost } from '../ab-evaluate';
 
 const BASELINE = { views: [100, 100, 100, 100, 100], retention: [50, 50, 50, 50, 50] };
 
@@ -91,5 +91,29 @@ describe('evaluateTest', () => {
     const result = evaluateTest({ metric: 'retention', targetPerVariant: 6 }, posts, { views: [], retention: [] });
     expect(result?.arms.a).toMatchObject({ lift: null, pValue: null, label: 'insufficient', direction: null });
     expect(result?.leader).toBe('a');
+  });
+});
+
+describe('evaluatePartialTest', () => {
+  it('reads the partial comparison of the pairs measured so far before the arms reach the target', () => {
+    const posts = arms([100, 100, 100], [200, 200]);
+    const partial = evaluatePartialTest({ metric: 'views_lift', targetPerVariant: 10 }, posts, BASELINE);
+    expect(ExperimentResultSchema.parse(partial)).toEqual(partial);
+    expect(partial).toMatchObject({ pairs: 2, leader: 'b', difference: 100, label: 'insufficient' });
+    expect(partial.arms.a.posts).toBe(3);
+    expect(partial.arms.b.posts).toBe(2);
+    expect(evaluateTest({ metric: 'views_lift', targetPerVariant: 10 }, posts, BASELINE)).toBeNull();
+  });
+
+  it('reads an empty comparison with no leader and no difference when nothing is measured yet', () => {
+    const partial = evaluatePartialTest({ metric: 'retention', targetPerVariant: 6 }, [], BASELINE);
+    expect(partial).toMatchObject({ metric: 'retention', pairs: 0, leader: null, difference: null, label: 'insufficient' });
+    expect(partial.arms.a).toMatchObject({ posts: 0, median: null });
+  });
+
+  it('gives the same comparison as the final evaluation once both arms reach the target', () => {
+    const posts = arms([80, 90, 70, 85, 95, 75], [200, 210, 190, 220, 230, 205]);
+    const test: EvaluatedTest = { metric: 'views_lift', targetPerVariant: 6 };
+    expect(evaluatePartialTest(test, posts, BASELINE)).toEqual(evaluateTest(test, posts, BASELINE));
   });
 });

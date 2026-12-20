@@ -121,6 +121,31 @@ export async function listPersonaTests(supabase: SupabaseClient, userId: string,
   return parseTests(data, 'experiment list');
 }
 
+type ExperimentStatus = (typeof EXPERIMENT_STATUSES)[number];
+
+export interface TestListFilter {
+  personaId: string;
+  statuses: readonly ExperimentStatus[];
+  accountId: string | undefined;
+  order: 'oldest' | 'newest';
+  beforePosition: number | undefined;
+  limit: number;
+}
+
+export async function listTestsWhere(supabase: SupabaseClient, userId: string, filter: TestListFilter): Promise<ExperimentTest[]> {
+  let query = supabase
+    .from('experiments')
+    .select(TEST_COLUMNS)
+    .eq('user_id', userId)
+    .eq('persona_id', filter.personaId)
+    .in('status', [...filter.statuses]);
+  if (filter.accountId !== undefined) query = query.eq('account_id', filter.accountId);
+  if (filter.beforePosition !== undefined) query = query.lt('queue_position', filter.beforePosition);
+  const { data, error } = await query.order('queue_position', { ascending: filter.order === 'oldest' }).limit(filter.limit);
+  if (error) throw new Error(`experiment read failed: ${error.message}`);
+  return parseTests(data, 'experiment read');
+}
+
 export async function listRunningTests(supabase: SupabaseClient, userId: string): Promise<ExperimentTest[]> {
   const { data, error } = await supabase
     .from('experiments')

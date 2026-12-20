@@ -77,26 +77,40 @@ function armResult(values: readonly number[], accountMedian: number | null): Exp
   };
 }
 
-export function evaluateTest(test: EvaluatedTest, posts: readonly MeasuredTestPost[], baseline: AccountBaseline): ExperimentResult | null {
-  const a = armValues(test.metric, posts, 'a', test.targetPerVariant);
-  const b = armValues(test.metric, posts, 'b', test.targetPerVariant);
-  if (a.length < test.targetPerVariant || b.length < test.targetPerVariant) return null;
-  const aWins = a.filter((value, index) => value > b[index]).length;
-  const bWins = b.filter((value, index) => value > a[index]).length;
+function compareArms(metric: ExperimentMetric, a: readonly number[], b: readonly number[], baseline: AccountBaseline): ExperimentResult {
+  const pairs = Math.min(a.length, b.length);
+  const aWins = a.slice(0, pairs).filter((value, index) => value > b[index]).length;
+  const bWins = b.slice(0, pairs).filter((value, index) => value > a[index]).length;
   const pValue = signTestPValue(aWins, bWins);
-  const medianA = median(a);
-  const medianB = median(b);
-  const accountMedian = baselineMedian(test.metric === 'retention' ? baseline.retention : baseline.views);
+  const medianA = median([...a]);
+  const medianB = median([...b]);
+  const accountMedian = baselineMedian(metric === 'retention' ? baseline.retention : baseline.views);
   let leader: ExperimentArm | null = null;
   if (aWins !== bWins) leader = aWins > bWins ? 'a' : 'b';
   return {
-    metric: test.metric,
+    metric,
     window: EXPERIMENT_METRIC_WINDOW,
-    pairs: a.length,
+    pairs,
     label: comparisonLabel(aWins + bWins, pValue, HEAD_TO_HEAD_GROUPS),
     leader,
     pValue: round(pValue, 4),
     difference: medianA === null || medianB === null ? null : round(medianB - medianA, 2),
     arms: { a: armResult(a, accountMedian), b: armResult(b, accountMedian) },
   };
+}
+
+export function evaluateTest(test: EvaluatedTest, posts: readonly MeasuredTestPost[], baseline: AccountBaseline): ExperimentResult | null {
+  const a = armValues(test.metric, posts, 'a', test.targetPerVariant);
+  const b = armValues(test.metric, posts, 'b', test.targetPerVariant);
+  if (a.length < test.targetPerVariant || b.length < test.targetPerVariant) return null;
+  return compareArms(test.metric, a, b, baseline);
+}
+
+export function evaluatePartialTest(test: EvaluatedTest, posts: readonly MeasuredTestPost[], baseline: AccountBaseline): ExperimentResult {
+  return compareArms(
+    test.metric,
+    armValues(test.metric, posts, 'a', test.targetPerVariant),
+    armValues(test.metric, posts, 'b', test.targetPerVariant),
+    baseline,
+  );
 }

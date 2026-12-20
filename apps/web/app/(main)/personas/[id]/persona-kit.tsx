@@ -25,12 +25,14 @@ import {
   usePersonaEditForm,
 } from '../../persona/persona-form-parts';
 import { MetricsDashboard } from '../../metrics/metrics-dashboard';
+import { PersonaTestsSection } from '../../persona/persona-tests-section';
 import { ScriptsList } from '../../posts/scripts/scripts-list';
 
 const KIT_CARDS: readonly { step: PersonaKitStep; titleKey: TranslationKey; descriptionKey: TranslationKey }[] = [
   { step: 'pipeline', titleKey: 'personaKit.stepPipeline', descriptionKey: 'personaKit.descPipeline' },
   { step: 'contas', titleKey: 'personaKit.stepContas', descriptionKey: 'personaKit.descContas' },
   { step: 'resultados', titleKey: 'personaKit.stepResultados', descriptionKey: 'personaKit.descResultados' },
+  { step: 'testes', titleKey: 'personaKit.stepTestes', descriptionKey: 'personaKit.descTestes' },
   { step: 'identidade', titleKey: 'personaKit.stepIdentidade', descriptionKey: 'personaKit.descIdentidade' },
   { step: 'personalidade', titleKey: 'personaKit.stepPersonalidade', descriptionKey: 'personaKit.descPersonalidade' },
   { step: 'roteiros', titleKey: 'personaKit.stepRoteiros', descriptionKey: 'personaKit.descRoteiros' },
@@ -99,6 +101,7 @@ function PersonaKitArea({ personaId, step }: { personaId: string; step: PersonaK
   if (step === 'personalidade') return <PersonaBibleSection key={personaId} personaId={personaId} />;
   if (step === 'roteiros') return <PersonaKitRoteiros key={personaId} personaId={personaId} />;
   if (step === 'resultados') return <MetricsDashboard key={personaId} personaId={personaId} />;
+  if (step === 'testes') return <PersonaTestsSection key={personaId} personaId={personaId} />;
   return (
     <>
       <div hidden={step !== 'identidade'} className="space-y-5">

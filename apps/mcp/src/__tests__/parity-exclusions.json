@@ -108,6 +108,12 @@
     },
     "POST /api/persona/bible/proposals/[id]/reject": {
       "kind": "bearer-rejected"
+    },
+    "GET /api/experiments/tests/current": {
+      "kind": "web-only"
+    },
+    "GET /api/experiments/tests/ended": {
+      "kind": "web-only"
     }
   }
 }

@@ -4,6 +4,7 @@ export const PERSONA_KIT_STEPS = [
   'personalidade',
   'roteiros',
   'contas',
+  'testes',
   'resultados',
 ] as const;
 
