@@ -335,6 +335,19 @@ describe('DELETE /api/persona cascade', () => {
     expect(removed).toEqual([['user-uuid-1/persona-uuid-1/photo.png']]);
   });
 
+  it('removes the gallery photos from storage with the main photo', async () => {
+    const tables = baseTables();
+    tables.persona_photos = [
+      { id: 'photo-1', persona_id: PERSONA_ID, user_id: USER_ID, storage_path: 'user-uuid-1/persona-uuid-1/photos/a.png' },
+      { id: 'photo-9', persona_id: OTHER_PERSONA, user_id: OTHER_USER, storage_path: 'user-uuid-2/persona-uuid-2/photos/z.png' },
+    ];
+    const { removed } = setup(tables);
+    const res = await del(PERSONA_ID);
+    expect(res.status).toBe(200);
+    await flushAfterCallbacks();
+    expect(removed).toEqual([['user-uuid-1/persona-uuid-1/photo.png', 'user-uuid-1/persona-uuid-1/photos/a.png']]);
+  });
+
   it('emits persona_deleted once as the user with counts and no sensitive data', async () => {
     setup();
     await del(PERSONA_ID);
