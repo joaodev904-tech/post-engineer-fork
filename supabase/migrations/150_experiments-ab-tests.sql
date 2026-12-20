@@ -46,7 +46,7 @@ create table if not exists public.experiments (
     thumbnail_tag is null
     or (variable = 'thumbnail' and thumbnail_tag in ('face', 'expression', 'text', 'arrow', 'xMark', 'circle', 'background'))
   ),
-  constraint experiments_target_per_variant_check check (target_per_variant between 5 and 20),
+  constraint experiments_target_per_variant_check check (target_per_variant between 6 and 20),
   constraint experiments_status_check check (status in ('queued', 'awaiting_owner', 'running', 'finished', 'stopped')),
   constraint experiments_stopped_by_check check (
     (stopped_by is not null) = (status = 'stopped')
@@ -192,6 +192,7 @@ security definer
 set search_path = public
 as $$
 declare
+  v_account_id text := btrim(p_account_id);
   v_id uuid;
 begin
   if not exists (select 1 from public.personas p where p.id = p_persona_id and p.user_id = p_user_id) then
@@ -199,14 +200,14 @@ begin
   end if;
   if not exists (
     select 1 from public.persona_default_accounts d
-    where d.persona_id = p_persona_id and d.provider = p_provider and d.provider_account_id = p_account_id
+    where d.persona_id = p_persona_id and d.provider = p_provider and d.provider_account_id = v_account_id
   ) then
     raise exception 'the account is not a publishing account of the persona' using errcode = 'PT422';
   end if;
-  perform public.experiment_lock_key(p_persona_id, p_provider, p_account_id);
+  perform public.experiment_lock_key(p_persona_id, p_provider, v_account_id);
   if (
     select count(*) from public.experiments e
-    where e.persona_id = p_persona_id and e.provider = p_provider and e.account_id = p_account_id
+    where e.persona_id = p_persona_id and e.provider = p_provider and e.account_id = v_account_id
       and e.status in ('queued', 'awaiting_owner')
   ) >= p_queue_max then
     raise exception 'the test queue of this persona and account is full' using errcode = 'PT409';
@@ -217,12 +218,12 @@ begin
     thumbnail_tag, target_per_variant, status
   )
   values (
-    p_user_id, p_persona_id, p_provider, btrim(p_account_id), p_variable, p_metric, btrim(p_hypothesis),
+    p_user_id, p_persona_id, p_provider, v_account_id, p_variable, p_metric, btrim(p_hypothesis),
     btrim(p_variant_a_name), btrim(p_variant_a_description), btrim(p_variant_b_name), btrim(p_variant_b_description),
     p_thumbnail_tag, p_target_per_variant, 'queued'
   )
   returning id into v_id;
-  perform public.experiment_start_next(p_persona_id, p_provider, p_account_id);
+  perform public.experiment_start_next(p_persona_id, p_provider, v_account_id);
   return query select * from public.experiments e where e.id = v_id;
 end;
 $$;
@@ -241,6 +242,8 @@ security definer
 set search_path = public
 as $$
 declare
+  c_metric_window constant interval := interval '7 days';
+  c_measure_grace constant interval := interval '3 days';
   v_experiment public.experiments%rowtype;
   v_a integer;
   v_b integer;
@@ -273,7 +276,21 @@ begin
   where a.experiment_id = v_experiment.id
     and (
       sp.id is null and a.expires_at > now()
-      or sp.id is not null and sp.status not in ('failed', 'expired', 'cancelled')
+      or sp.id is not null and sp.status not in ('published', 'failed', 'expired', 'cancelled')
+      or sp.status = 'published' and (
+        sp.published_at > now() - (c_metric_window + c_measure_grace)
+        or exists (
+          select 1 from public.post_metrics pm
+          where pm.post_id = sp.id
+            and pm.provider = v_experiment.provider
+            and pm.account_id = v_experiment.account_id
+            and pm.metrics_window = '7d'
+            and case v_experiment.metric
+                  when 'retention' then pm.average_view_percentage is not null
+                  else pm.views is not null
+                end
+        )
+      )
     );
   if v_a >= v_experiment.target_per_variant and v_b >= v_experiment.target_per_variant then
     return;
@@ -286,28 +303,16 @@ begin
     when v_a % 2 = 0 then 'a'
     else 'b'
   end;
-  update public.experiment_assignments
-     set reserved_at = now(), expires_at = now() + make_interval(hours => p_hold_hours)
-   where id = (
-     select a.id from public.experiment_assignments a
-     where a.experiment_id = v_experiment.id and a.arm = v_arm and a.expires_at <= now()
-       and not exists (select 1 from public.scheduled_posts sp where sp.experiment_assignment_id = a.id)
-     order by a.arm_index
-     limit 1
-   )
+  insert into public.experiment_assignments (experiment_id, user_id, arm, arm_index, expires_at)
+  values (
+    v_experiment.id,
+    p_user_id,
+    v_arm,
+    (select coalesce(max(a.arm_index), 0) + 1 from public.experiment_assignments a
+      where a.experiment_id = v_experiment.id and a.arm = v_arm),
+    now() + make_interval(hours => p_hold_hours)
+  )
   returning * into v_row;
-  if not found then
-    insert into public.experiment_assignments (experiment_id, user_id, arm, arm_index, expires_at)
-    values (
-      v_experiment.id,
-      p_user_id,
-      v_arm,
-      (select coalesce(max(a.arm_index), 0) + 1 from public.experiment_assignments a
-        where a.experiment_id = v_experiment.id and a.arm = v_arm),
-      now() + make_interval(hours => p_hold_hours)
-    )
-    returning * into v_row;
-  end if;
   return next v_row;
 end;
 $$;

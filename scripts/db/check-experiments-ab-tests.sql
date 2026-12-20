@@ -41,7 +41,7 @@ as $$
   select string_agg(status, ',')
   from public.queue_experiment(
     p_user, p_persona, 'youtube', p_account, p_variable, p_metric, 'hypothesis ' || p_name,
-    'A ' || p_name, 'do A', 'B ' || p_name, 'do B', null, 5, 3
+    'A ' || p_name, 'do A', 'B ' || p_name, 'do B', null, 6, 3
   );
 $$;
 
@@ -65,6 +65,25 @@ returns uuid
 language sql
 as $$
   select id from public.experiments where hypothesis = 'hypothesis ' || p_name;
+$$;
+
+create function pg_temp.publish(p_name text, p_arm text, p_index integer, p_post uuid, p_ago interval)
+returns void
+language sql
+as $$
+  insert into public.scheduled_posts (id, schedule_id, user_id, slot_at, status, published_at, title, media_kind, media_ref, experiment_assignment_id)
+  select p_post, '55555555-5555-5555-5555-555555555551', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
+    now() - p_ago, 'published', now() - p_ago, 'title', 'upload', p_post::text, a.id
+  from public.experiment_assignments a
+  where a.experiment_id = pg_temp.id_of(p_name) and a.arm = p_arm and a.arm_index = p_index;
+$$;
+
+create function pg_temp.measure(p_post uuid, p_account text, p_views bigint)
+returns void
+language sql
+as $$
+  insert into public.post_metrics (post_id, user_id, provider, account_id, external_id, metrics_window, views, average_view_percentage)
+  values (p_post, 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'youtube', p_account, 'yt-' || p_post::text, '7d', p_views, 40);
 $$;
 
 insert into public.user_profiles (id, access_until) values
@@ -96,6 +115,14 @@ select pg_temp.expect_value(
   $$select pg_temp.queue('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'dddddddd-dddd-dddd-dddd-dddddddddd01', 'UC-ana-2', 'title', 'views_lift', 'other-account')$$,
   'running', 'another account of the same persona runs its own test');
 
+select pg_temp.expect_value(
+  $$select pg_temp.queue('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'dddddddd-dddd-dddd-dddd-dddddddddd01', ' UC-ana-2 ', 'hook', 'retention', 'padded')$$,
+  'queued', 'a padded account id is trimmed before the binding check and queues behind the running test');
+
+select pg_temp.expect_value(
+  $$select account_id from public.experiments where hypothesis = 'hypothesis padded'$$,
+  'UC-ana-2', 'the test keeps the trimmed account id');
+
 select pg_temp.expect_state(
   $$select pg_temp.queue('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'dddddddd-dddd-dddd-dddd-dddddddddd02', 'UC-caio', 'hook', 'retention', 'foreign')$$,
   'PT404', 'a persona of another user is not found');
@@ -110,18 +137,18 @@ select pg_temp.expect_state(
 
 select pg_temp.expect_state(
   $$select * from public.queue_experiment('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'dddddddd-dddd-dddd-dddd-dddddddddd01', 'youtube', 'UC-ana',
-    'title', 'views_lift', 'h', 'A', 'a', 'B', 'b', 'xMark', 5, 3)$$,
+    'title', 'views_lift', 'h', 'A', 'a', 'B', 'b', 'xMark', 6, 3)$$,
   '23514', 'a thumbnail tag needs a thumbnail test');
 
 select pg_temp.expect_state(
   $$select * from public.queue_experiment('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'dddddddd-dddd-dddd-dddd-dddddddddd01', 'youtube', 'UC-ana',
-    'thumbnail', 'views_lift', 'h', 'Same', 'a', 'same', 'b', null, 5, 3)$$,
+    'thumbnail', 'views_lift', 'h', 'Same', 'a', 'same', 'b', null, 6, 3)$$,
   '23514', 'the two variants need different names');
 
 select pg_temp.expect_state(
   $$select * from public.queue_experiment('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'dddddddd-dddd-dddd-dddd-dddddddddd01', 'youtube', 'UC-ana',
-    'thumbnail', 'views_lift', 'h', 'A', 'a', 'B', 'b', null, 4, 3)$$,
-  '23514', 'fewer than 5 posts per variant is refused');
+    'thumbnail', 'views_lift', 'h', 'A', 'a', 'B', 'b', null, 5, 3)$$,
+  '23514', 'fewer than 6 posts per variant is refused, since 5 pairs can never be clear');
 
 select pg_temp.queue('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'dddddddd-dddd-dddd-dddd-dddddddddd01', 'UC-ana', 'thumbnail', 'views_lift', 'three');
 select pg_temp.queue('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'dddddddd-dddd-dddd-dddd-dddddddddd01', 'UC-ana', 'title', 'views_lift', 'four');
@@ -151,24 +178,25 @@ select pg_temp.expect_state(
   $$select * from public.assign_experiment_variant('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'dddddddd-dddd-dddd-dddd-dddddddddd01', 'youtube', 'UC-ana', 0)$$,
   'PT400', 'an assignment is held for at least an hour');
 
-insert into public.scheduled_posts (id, schedule_id, user_id, slot_at, status, title, media_kind, media_ref, experiment_assignment_id)
+insert into public.scheduled_posts (id, schedule_id, user_id, slot_at, status, published_at, title, media_kind, media_ref, experiment_assignment_id)
 select '40000000-0000-0000-0000-000000000001', '55555555-5555-5555-5555-555555555551', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
-  '2026-12-01T00:00:00Z', 'published', 'title', 'upload', 'a', a.id
-from public.experiment_assignments a where a.arm = 'a' and a.arm_index = 1;
+  '2026-12-01T00:00:00Z', 'published', now(), 'title', 'upload', 'a', a.id
+from public.experiment_assignments a
+where a.experiment_id = pg_temp.id_of('one') and a.arm = 'a' and a.arm_index = 1;
 
 select pg_temp.expect_state(
   $$insert into public.scheduled_posts (schedule_id, user_id, slot_at, status, title, media_kind, media_ref, experiment_assignment_id)
     select '55555555-5555-5555-5555-555555555551', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', '2026-12-02T00:00:00Z', 'published', 'title', 'upload', 'b', a.id
-    from public.experiment_assignments a where a.arm = 'a' and a.arm_index = 1$$,
+    from public.experiment_assignments a where a.experiment_id = pg_temp.id_of('one') and a.arm = 'a' and a.arm_index = 1$$,
   '23505', 'one assignment carries one post');
 
 update public.experiment_assignments
    set reserved_at = now() - interval '3 days', expires_at = now() - interval '1 day'
- where arm = 'b' and arm_index = 1;
+ where experiment_id = pg_temp.id_of('one') and arm = 'b' and arm_index = 1;
 
 select pg_temp.expect_value(
   $$select pg_temp.assign('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'dddddddd-dddd-dddd-dddd-dddddddddd01', 'UC-ana')$$,
-  'b1', 'a lapsed assignment is handed out again before a new one');
+  'b4', 'a lapsed assignment is never handed out again: its arm gets a new one');
 
 update public.scheduled_posts set status = 'failed' where id = '40000000-0000-0000-0000-000000000001';
 
@@ -178,8 +206,56 @@ select pg_temp.expect_value(
 
 select pg_temp.expect_value(
   $$select string_agg(pg_temp.assign('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'dddddddd-dddd-dddd-dddd-dddddddddd01', 'UC-ana'), ',' order by n)
-    from generate_series(1, 5) as n$$,
-  'b4,a5,a6,b5,none', 'no variant is handed out once both arms reach the target');
+    from generate_series(1, 7) as n$$,
+  'b5,a5,a6,b6,b7,a7,none', 'no variant is handed out once both arms reach the target');
+
+select pg_temp.expect_state(
+  $$insert into public.scheduled_posts (schedule_id, user_id, slot_at, status, title, media_kind, media_ref, experiment_assignment_id)
+    select '55555555-5555-5555-5555-555555555551', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', '2026-12-03T00:00:00Z', 'pending', 'title', 'upload', 'c', a.id
+    from public.experiment_assignments a where a.experiment_id = pg_temp.id_of('one') and a.arm = 'b' and a.arm_index = 1$$,
+  'ok', 'a post still claims a lapsed assignment that carries no post');
+
+select pg_temp.expect_value(
+  $$select pg_temp.assign('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'dddddddd-dddd-dddd-dddd-dddddddddd01', 'UC-ana')$$,
+  'none', 'a late claim only overshoots its arm, which evaluation cuts back to the target');
+
+select pg_temp.expect_value(
+  $$select string_agg(pg_temp.assign('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'dddddddd-dddd-dddd-dddd-dddddddddd01', 'UC-ana-2'), ',' order by n)
+    from generate_series(1, 13) as n$$,
+  'a1,b1,b2,a2,a3,b3,b4,a4,a5,b5,b6,a6,none', 'the views test of the second account fills both arms');
+
+select pg_temp.publish('other-account', 'a', 1, '40000000-0000-0000-0000-000000000011', interval '11 days');
+
+select pg_temp.expect_value(
+  $$select pg_temp.assign('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'dddddddd-dddd-dddd-dddd-dddddddddd01', 'UC-ana-2')$$,
+  'a7', 'a post still unmeasured 10 days after publishing frees its arm');
+
+select pg_temp.publish('other-account', 'b', 1, '40000000-0000-0000-0000-000000000012', interval '11 days');
+select pg_temp.measure('40000000-0000-0000-0000-000000000012', 'UC-ana-2', 100);
+
+select pg_temp.expect_value(
+  $$select pg_temp.assign('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'dddddddd-dddd-dddd-dddd-dddddddddd01', 'UC-ana-2')$$,
+  'none', 'a post measured at 7d on the account of the test keeps its arm filled');
+
+select pg_temp.publish('other-account', 'a', 2, '40000000-0000-0000-0000-000000000013', interval '11 days');
+select pg_temp.measure('40000000-0000-0000-0000-000000000013', 'UC-ana', 100);
+
+select pg_temp.expect_value(
+  $$select pg_temp.assign('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'dddddddd-dddd-dddd-dddd-dddddddddd01', 'UC-ana-2')$$,
+  'a8', 'metrics of another account do not count for the test');
+
+select pg_temp.publish('other-account', 'b', 2, '40000000-0000-0000-0000-000000000014', interval '2 days');
+
+select pg_temp.expect_value(
+  $$select pg_temp.assign('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'dddddddd-dddd-dddd-dddd-dddddddddd01', 'UC-ana-2')$$,
+  'none', 'a recent post keeps its arm filled while it waits for its 7d metrics');
+
+select pg_temp.publish('other-account', 'b', 3, '40000000-0000-0000-0000-000000000015', interval '11 days');
+select pg_temp.measure('40000000-0000-0000-0000-000000000015', 'UC-ana-2', null);
+
+select pg_temp.expect_value(
+  $$select pg_temp.assign('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'dddddddd-dddd-dddd-dddd-dddddddddd01', 'UC-ana-2')$$,
+  'b7', 'a 7d row without the metric of the test does not fill the arm');
 
 select pg_temp.expect_state(
   $$select * from public.stop_experiment('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', pg_temp.id_of('one'), 'robot')$$,
