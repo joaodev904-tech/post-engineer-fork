@@ -76,7 +76,7 @@ describe('decideProposal', () => {
   });
 
   it('maps the database refusals', async () => {
-    const cases = [['PT404', 'not_found'], ['PT409', 'already_decided'], ['PT412', 'bible_changed']] as const;
+    const cases = [['PT404', 'not_found'], ['PT409', 'already_decided'], ['PT412', 'bible_changed'], ['PT403', 'owner_required']] as const;
     for (const [code, kind] of cases) {
       await expect(decideProposal(client({ error: { code, message: 'x' } }).supabase, 'u', decision)).resolves.toEqual({ kind });
     }

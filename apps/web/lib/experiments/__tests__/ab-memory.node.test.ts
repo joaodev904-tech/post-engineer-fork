@@ -82,6 +82,29 @@ describe('testMemoryText', () => {
     expect(testMemoryText(longest, result('indicative')).length).toBeLessThanOrEqual(PERSONA_MEMORY_CONTENT_MAX_LENGTH);
     expect(testMemorySource(TEST.id).length).toBeLessThanOrEqual(PERSONA_MEMORY_SOURCE_MAX_LENGTH);
   });
+
+  it('rounds the medians and the difference to 3 decimals and the p-value to 4, flooring a tiny p-value', () => {
+    const raw = ExperimentResultSchema.parse({
+      ...result('clear'),
+      pValue: 0.000012345,
+      difference: 0.123456789,
+      arms: { a: { ...result('clear').arms.a, median: 0.987654321 }, b: { ...result('clear').arms.b, median: 1.1111111 } },
+    });
+    const text = testMemoryText(TEST, raw);
+    expect(text).toContain('median 0.988.');
+    expect(text).toContain('median 1.111.');
+    expect(text).toContain('difference B-A 0.123 over 10 pairs (p=<0.0001)');
+    expect(testMemoryText(TEST, { ...raw, pValue: 0.034567 })).toContain('(p=0.0346)');
+  });
+
+  it('cuts the text to the memory length without splitting a character', () => {
+    const prefix = `A/B test ${TEST.id} finished (title, metric views_lift, 7d window): clear.\nHypothesis: `;
+    const huge = { ...TEST, hypothesis: `${'h'.repeat(PERSONA_MEMORY_CONTENT_MAX_LENGTH - 1 - prefix.length)}😀😀` };
+    const text = testMemoryText(huge, result('clear'));
+    expect(text).toBe(`${prefix}${huge.hypothesis.slice(0, -4)}`);
+    expect(text).toHaveLength(PERSONA_MEMORY_CONTENT_MAX_LENGTH - 1);
+    expect(text.startsWith('A/B test 33333333-3333-4333-8333-333333333333 finished')).toBe(true);
+  });
 });
 
 describe('rememberTestResult', () => {

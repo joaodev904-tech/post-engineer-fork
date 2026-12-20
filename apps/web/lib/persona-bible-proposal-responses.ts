@@ -22,6 +22,10 @@ export function proposalTestUsed(route: string): NextResponse {
   });
 }
 
+export function proposalNotBacked(route: string, message: string): NextResponse {
+  return apiErrorResponse(422, message, { route, code: ERROR_CODES.PERSONA_BIBLE_PROPOSAL_NOT_BACKED, field: 'changes' });
+}
+
 function decideRefusal(route: string, result: Exclude<DecideResult, { kind: 'decided' }>): NextResponse {
   if (result.kind === 'invalid') return personaValidationError(route, result.message, 'changes');
   if (result.kind === 'not_found') {

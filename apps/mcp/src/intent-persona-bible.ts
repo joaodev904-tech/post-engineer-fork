@@ -4,6 +4,7 @@ import { actionDescription, movedTo, registerActionTool } from './action-tool.js
 import type { PostEngineerClient } from './client.js';
 import { getPersonaBible, listPersonaBibleVersions, proposePersonaBibleChange, setPersonaBible } from './client-persona-bible.js';
 import {
+  PERSONA_BIBLE_FIELDS_BY_TEST_VARIABLE,
   PERSONA_BIBLE_ITEM_MAX_LENGTH,
   PERSONA_BIBLE_LIST_MAX_ITEMS,
   PERSONA_BIBLE_MAX_BYTES,
@@ -21,6 +22,11 @@ import { READ_ONLY_LOCAL, DESTRUCTIVE_LOCAL, titled } from './tool-annotations.j
 import { handleLibraryCall, type McpToolResponse } from './tools-call.js';
 
 const TEXT = `one text of at most ${PERSONA_BIBLE_TEXT_MAX_LENGTH} characters (line breaks allowed)`;
+const BACKED_LISTS = [...new Set(Object.values(PERSONA_BIBLE_FIELDS_BY_TEST_VARIABLE).flat())].join(', ');
+const BACKED_BY_VARIABLE = Object.entries(PERSONA_BIBLE_FIELDS_BY_TEST_VARIABLE)
+  .filter(([, fields]) => fields.length > 0)
+  .map(([variable, fields]) => `${variable}: ${fields.join(', ')}`)
+  .join('; ');
 const LIST = `a list of 1 to ${PERSONA_BIBLE_LIST_MAX_ITEMS} single-line items of at most ${PERSONA_BIBLE_ITEM_MAX_LENGTH} characters`;
 
 const PersonaBibleField = z
@@ -113,7 +119,7 @@ export function registerPersonaBibleTools(server: McpServer, client: PostEnginee
     server,
     'persona_bible_write',
     actionDescription(
-      "Write who a persona is: summary, backstory, audience, tone of voice, values, catchphrases, what to avoid, content pillars and example hooks. set REPLACES the whole bible, so call persona_bible (action: get) first, change only what the user asked for and send every field you want to keep (null clears it); the owner edits it in the web app too. propose: a small change cited by a clear test; list items its test backs (hook: exampleHooks, catchphrases; title: exampleHooks, pillars) apply at once, the rest waits for the owner.",
+      `Write who a persona is: summary, backstory, audience, tone of voice, values, catchphrases, what to avoid, content pillars and example hooks. set REPLACES the whole bible, so call persona_bible (action: get) first, change only what the user asked for and send every field you want to keep (null clears it); the owner edits it in the web app too. propose: a small change cited by a clear test; ${BACKED_LISTS} only if its test backs them (${BACKED_BY_VARIABLE}), listed items apply at once; the rest waits for the owner.`,
       BIBLE_WRITE_SPECS,
     ),
     BIBLE_WRITE_SPECS,

@@ -10,6 +10,7 @@ import {
   parsePersonaBibleValue,
   proposalAutoApplies,
   proposalBoundsError,
+  proposalNotBackedError,
   type PersonaBible,
   type PersonaBibleProposal,
   type ProposePersonaBibleBodySchema,
@@ -34,6 +35,7 @@ export type ProposeResult =
   | { kind: 'proposed'; proposal: PersonaBibleProposal }
   | { kind: 'persona_not_found' }
   | { kind: 'invalid'; field: string; message: string }
+  | { kind: 'not_backed'; message: string }
   | { kind: 'test_used' };
 
 export type DecideResult =
@@ -54,7 +56,7 @@ function winnerName(test: ExperimentTest): string | null {
 
 export function proposalReason(test: ExperimentTest): string {
   const winner = winnerName(test);
-  const named = winner === null ? 'no variant' : JSON.stringify(Array.from(winner).slice(0, REASON_WINNER_MAX_CHARS).join(''));
+  const named = winner === null ? 'no variant' : JSON.stringify(Array.from(winner.replace(/\p{Cc}/gu, ' ')).slice(0, REASON_WINNER_MAX_CHARS).join(''));
   return `A/B test ${test.id}: ${named} won (clear)`;
 }
 
@@ -106,7 +108,7 @@ async function applyAs(
   supabase: SupabaseClient,
   userId: string,
   apply: { row: ProposalRow; test: ExperimentTest; persona: ProposalPersona; bible: PersonaBible; decidedBy: 'owner' | 'auto' },
-): Promise<DecideResult> {
+): Promise<DecideResult | { kind: 'owner_required' }> {
   const reason = apply.decidedBy === 'owner' ? `${apply.row.reason}${APPROVED_SUFFIX}` : apply.row.reason;
   const outcome = await decideProposal(supabase, userId, {
     proposalId: apply.row.id,
@@ -125,6 +127,8 @@ export async function proposeBibleChange(supabase: SupabaseClient, userId: strin
   if (persona === null) return { kind: 'persona_not_found' };
   const test = await loadTest(supabase, userId, body.experimentId);
   if (!eligible(test, body.personaId)) return { kind: 'invalid', field: 'experimentId', message: NOT_ELIGIBLE };
+  const notBacked = proposalNotBackedError(test.variable, body.changes);
+  if (notBacked !== null) return { kind: 'not_backed', message: notBacked };
   const bounds = proposalBoundsError(persona.bible, body.changes);
   if (bounds !== null) return { kind: 'invalid', field: 'changes', message: bounds };
   const merged = mergedBible(persona, body);
@@ -159,7 +163,9 @@ export async function approveProposal(supabase: SupabaseClient, userId: string, 
   if (context.row.status !== 'pending') return { kind: 'already_decided' };
   const merged = mergedBible(context.persona, context.row);
   if (!merged.ok) return { kind: 'invalid', message: merged.message };
-  return applyAs(supabase, userId, { ...context, bible: merged.bible, decidedBy: 'owner' });
+  const applied = await applyAs(supabase, userId, { ...context, bible: merged.bible, decidedBy: 'owner' });
+  if (applied.kind === 'owner_required') throw new Error('the database refused an owner decision as owner-only');
+  return applied;
 }
 
 export async function rejectProposal(supabase: SupabaseClient, userId: string, proposalId: string): Promise<DecideResult> {
@@ -174,6 +180,7 @@ export async function rejectProposal(supabase: SupabaseClient, userId: string, p
     reason: null,
     evidencePostIds: null,
   });
+  if (outcome.kind === 'owner_required') throw new Error('the database refused an owner rejection as owner-only');
   if (outcome.kind !== 'decided') return outcome;
   return { kind: 'decided', proposal: proposalView(outcome.row, context.test, context.persona.bible) };
 }

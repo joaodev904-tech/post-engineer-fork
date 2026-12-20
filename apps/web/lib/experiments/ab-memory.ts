@@ -2,7 +2,7 @@ import 'server-only';
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ExperimentArm, ExperimentResult, ExperimentTest } from '@/lib/contracts/experiment-tests';
-import { PERSONA_MEMORY_MAX_PER_PERSONA } from '@/lib/contracts/persona-memory';
+import { PERSONA_MEMORY_CONTENT_MAX_LENGTH, PERSONA_MEMORY_MAX_PER_PERSONA } from '@/lib/contracts/persona-memory';
 
 export interface TestMemoryLogger {
   error(message: string, error: unknown, metadata?: Record<string, unknown>): unknown;
@@ -15,8 +15,26 @@ export function testMemorySource(testId: string): string {
   return `experiment:${testId}`;
 }
 
+const STAT_DECIMALS = 3;
+const P_VALUE_DECIMALS = 4;
+const P_VALUE_FLOOR = 0.0001;
+
 function shown(value: number | null): string {
-  return value === null ? 'n/a' : String(value);
+  return value === null ? 'n/a' : String(Number(value.toFixed(STAT_DECIMALS)));
+}
+
+function shownP(value: number | null): string {
+  if (value === null) return 'n/a';
+  return value < P_VALUE_FLOOR ? `<${P_VALUE_FLOOR}` : String(Number(value.toFixed(P_VALUE_DECIMALS)));
+}
+
+function withinLength(text: string, max: number): string {
+  let kept = '';
+  for (const char of text) {
+    if (kept.length + char.length > max) break;
+    kept += char;
+  }
+  return kept;
 }
 
 function armLabel(test: ExperimentTest, arm: ExperimentArm): string {
@@ -25,7 +43,7 @@ function armLabel(test: ExperimentTest, arm: ExperimentArm): string {
 }
 
 function verdict(test: ExperimentTest, result: ExperimentResult): string {
-  const stats = `difference B-A ${shown(result.difference)} over ${result.pairs} pairs (p=${shown(result.pValue)})`;
+  const stats = `difference B-A ${shown(result.difference)} over ${result.pairs} pairs (p=${shownP(result.pValue)})`;
   const leader = result.leader === null ? 'no variant' : armLabel(test, result.leader);
   if (result.label === 'clear') return `Clear winner: ${leader}, ${stats}.`;
   if (result.label === 'indicative') return `Hint only (pista), not proven: ${leader} leads, ${stats}. Retest before relying on it.`;
@@ -37,12 +55,13 @@ export function testMemoryText(test: ExperimentTest, result: ExperimentResult): 
   const arms = (['a', 'b'] as const)
     .map((arm) => `${armLabel(test, arm)}: ${result.arms[arm].posts} posts, median ${shown(result.arms[arm].median)}.`)
     .join(' ');
-  return [
+  const text = [
     `A/B test ${test.id} finished (${test.variable}, metric ${result.metric}, ${result.window} window): ${result.label}.`,
     `Hypothesis: ${test.hypothesis}`,
     arms,
     verdict(test, result),
   ].join('\n');
+  return withinLength(text, PERSONA_MEMORY_CONTENT_MAX_LENGTH);
 }
 
 async function recordedOrFull(supabase: SupabaseClient, userId: string, test: ExperimentTest): Promise<TestMemoryOutcome | null> {

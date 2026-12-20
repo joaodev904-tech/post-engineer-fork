@@ -66,6 +66,7 @@ export const ERROR_CODES = {
   PERSONA_BIBLE_PROPOSAL_NOT_FOUND: 'PERSONA_BIBLE_PROPOSAL_NOT_FOUND',
   PERSONA_BIBLE_PROPOSAL_DECIDED: 'PERSONA_BIBLE_PROPOSAL_DECIDED',
   PERSONA_BIBLE_PROPOSAL_TEST_USED: 'PERSONA_BIBLE_PROPOSAL_TEST_USED',
+  PERSONA_BIBLE_PROPOSAL_NOT_BACKED: 'PERSONA_BIBLE_PROPOSAL_NOT_BACKED',
   PERSONA_BIBLE_CHANGED: 'PERSONA_BIBLE_CHANGED',
 } as const;
 
@@ -145,6 +146,7 @@ const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   PERSONA_BIBLE_PROPOSAL_NOT_FOUND: 'Unknown persona bible proposal.',
   PERSONA_BIBLE_PROPOSAL_DECIDED: 'This proposal was already applied or rejected.',
   PERSONA_BIBLE_PROPOSAL_TEST_USED: 'This test already backs a bible proposal: one test backs one proposal.',
+  PERSONA_BIBLE_PROPOSAL_NOT_BACKED: 'The test variable does not back this bible list: propose only lists its test measured.',
   PERSONA_BIBLE_CHANGED: 'The persona bible changed meanwhile: reload it and try again.',
 };
 

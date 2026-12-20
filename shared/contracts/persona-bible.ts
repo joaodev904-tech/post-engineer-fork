@@ -216,6 +216,16 @@ export function proposalAutoApplies(variable: ExperimentVariable, changes: Perso
   return changedBibleFields(changes).every((field) => backed.includes(field) && Array.isArray(changes[field]));
 }
 
+const TEST_BACKED_FIELDS: ReadonlySet<PersonaBibleField> = new Set(Object.values(PERSONA_BIBLE_FIELDS_BY_TEST_VARIABLE).flat());
+
+export function proposalNotBackedError(variable: ExperimentVariable, changes: PersonaBibleChanges): string | null {
+  const backed: readonly PersonaBibleField[] = PERSONA_BIBLE_FIELDS_BY_TEST_VARIABLE[variable];
+  const field = changedBibleFields(changes).find((name) => TEST_BACKED_FIELDS.has(name) && !backed.includes(name));
+  if (field === undefined) return null;
+  const backs = backed.length === 0 ? 'no list field' : backed.join(', ');
+  return `changes.${field}: a ${variable} test does not back ${field}; a ${variable} test backs ${backs}.`;
+}
+
 export function applyBibleChanges(bible: PersonaBible | null, changes: PersonaBibleChanges): PersonaBible {
   const next: Record<string, unknown> = { ...(bible === null ? { version: PERSONA_BIBLE_VERSION } : bible) };
   for (const field of changedBibleFields(changes)) {
