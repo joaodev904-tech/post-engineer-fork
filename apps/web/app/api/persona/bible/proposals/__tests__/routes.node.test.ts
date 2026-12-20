@@ -103,6 +103,11 @@ describe('POST /api/persona/bible/proposals', () => {
     const invalid = await propose(BODY);
     expect(invalid.status).toBe(400);
     expect(await body(invalid)).toMatchObject({ field: 'experimentId', error: 'not clear' });
+    const message = 'changes.pillars: a hook test does not back pillars; a hook test backs exampleHooks, catchphrases.';
+    vi.mocked(proposeBibleChange).mockResolvedValueOnce({ kind: 'not_backed', message });
+    const notBacked = await propose(BODY);
+    expect(notBacked.status).toBe(422);
+    expect(await body(notBacked)).toMatchObject({ code: 'PERSONA_BIBLE_PROPOSAL_NOT_BACKED', field: 'changes', error: message });
     vi.mocked(proposeBibleChange).mockRejectedValueOnce(new Error('db down'));
     expect((await propose(BODY)).status).toBe(500);
   });

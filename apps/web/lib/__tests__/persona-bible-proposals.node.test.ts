@@ -142,22 +142,39 @@ describe('proposeBibleChange', () => {
     expect(decideProposal).not.toHaveBeenCalled();
   });
 
-  it('keeps a text change, a removal and a field the test variable does not back pending', async () => {
+  it('keeps a text change, a text removal, a list removal and a core list pending', async () => {
     const thumbnail: ExperimentTest = { ...TEST, variable: 'thumbnail', metric: 'views_lift', thumbnailTag: 'face' };
     const cases: Array<{ changes: ProposalRow['changes']; test: ExperimentTest }> = [
       { changes: { tone: 'curious, opens with a question' }, test: TEST },
+      { changes: { notes: 'short titles' }, test: thumbnail },
+      { changes: { tone: null }, test: TEST },
       { changes: { exampleHooks: null }, test: TEST },
-      { changes: { pillars: ['budget', 'debt'] }, test: TEST },
-      { changes: { exampleHooks: ['Why do you still pay rent?'] }, test: thumbnail },
+      { changes: { exampleHooks: ['Why do you still pay rent?'], notes: 'ask first' }, test: TEST },
+      { changes: { values: ['honesty'] }, test: thumbnail },
     ];
     vi.mocked(loadProposalPersona).mockResolvedValue({ ...PERSONA_ROW, bible: { ...BIBLE, exampleHooks: ['old hook'], pillars: ['budget'] } });
     for (const { changes, test } of cases) {
       vi.mocked(loadTest).mockResolvedValueOnce(test);
       vi.mocked(insertProposal).mockResolvedValueOnce({ kind: 'proposed', row: { ...ROW, changes } });
-      expect(await proposeBibleChange(SUPABASE, USER, { ...BODY, changes })).toMatchObject({ kind: 'proposed', proposal: { status: 'pending', layer: 'style' } });
+      expect(await proposeBibleChange(SUPABASE, USER, { ...BODY, changes })).toMatchObject({ kind: 'proposed', proposal: { status: 'pending' } });
     }
     expect(insertProposal).toHaveBeenCalledTimes(cases.length);
     expect(decideProposal).not.toHaveBeenCalled();
+  });
+
+  it('refuses a style list the test variable does not back before saving anything', async () => {
+    const title: ExperimentTest = { ...TEST, variable: 'title', metric: 'views_lift' };
+    const thumbnail: ExperimentTest = { ...TEST, variable: 'thumbnail', metric: 'views_lift', thumbnailTag: 'face' };
+    const cases: Array<{ changes: ProposalRow['changes']; test: ExperimentTest; message: string }> = [
+      { changes: { pillars: ['budget', 'debt'] }, test: TEST, message: 'changes.pillars: a hook test does not back pillars; a hook test backs exampleHooks, catchphrases.' },
+      { changes: { exampleHooks: ['Why?'], catchphrases: ['bora'] }, test: title, message: 'changes.catchphrases: a title test does not back catchphrases; a title test backs exampleHooks, pillars.' },
+      { changes: { exampleHooks: null }, test: thumbnail, message: 'changes.exampleHooks: a thumbnail test does not back exampleHooks; a thumbnail test backs no list field.' },
+    ];
+    for (const { changes, test, message } of cases) {
+      vi.mocked(loadTest).mockResolvedValueOnce(test);
+      expect(await proposeBibleChange(SUPABASE, USER, { ...BODY, changes })).toEqual({ kind: 'not_backed', message });
+    }
+    expect(insertProposal).not.toHaveBeenCalled();
   });
 
 
@@ -181,7 +198,7 @@ describe('proposeBibleChange', () => {
   });
 
   it('refuses a change over the bounds and one that would leave the bible empty', async () => {
-    const crowded = { ...BODY, changes: { pillars: ['a', 'b', 'c', 'd'] } };
+    const crowded = { ...BODY, changes: { exampleHooks: ['a', 'b', 'c', 'd'] } };
     expect(await proposeBibleChange(SUPABASE, USER, crowded)).toMatchObject({ kind: 'invalid', field: 'changes', message: expect.stringContaining('at most 3') });
     vi.mocked(loadProposalPersona).mockResolvedValue({ ...PERSONA_ROW, bible: { version: 1, tone: 'calm' } });
     expect(await proposeBibleChange(SUPABASE, USER, { ...BODY, changes: { tone: null } })).toMatchObject({ kind: 'invalid', field: 'changes' });

@@ -112,6 +112,28 @@ describe('persona_bible_write propose and persona_bible history', () => {
     }
   });
 
+  it('propose surfaces the refusal of a list the test does not back', async () => {
+    const { call } = setup({});
+    const message = 'changes.pillars: a hook test does not back pillars; a hook test backs exampleHooks, catchphrases.';
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ success: false, error: message, code: 'PERSONA_BIBLE_PROPOSAL_NOT_BACKED', field: 'changes' }, { status: 422 })));
+    const result = await call('persona_bible_write', { action: 'propose', persona: MARIA, experimentId: TEST_ID, changes: { pillars: ['taxes'] } });
+    expect(result.isError).toBe(true);
+    expect(result.text).toContain(message);
+  });
+
+  it('describes propose with the lists each test variable backs', async () => {
+    const server = createPostEngineerMcpServer(new PostEngineerClient({ apiKey: 'pe_test', baseUrl: BASE }), 'stdio');
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: 't', version: '0.0.0' });
+    await Promise.all([server.connect(b), client.connect(a)]);
+    try {
+      const tool = (await client.listTools()).tools.find((entry) => entry.name === 'persona_bible_write');
+      expect(tool?.description).toContain('exampleHooks, catchphrases, pillars only if its test backs them (hook: exampleHooks, catchphrases; title: exampleHooks, pillars)');
+    } finally {
+      await client.close();
+    }
+  });
+
   it('set passes the reason through', async () => {
     const { call, seen } = setup({ 'PUT /api/persona/bible': { success: true, bible: null, bibleUpdatedAt: null } });
     await call('persona_bible_write', { action: 'set', persona: MARIA, bible: null, reason: 'cleanup' });

@@ -10,6 +10,7 @@ import {
   parsePersonaBibleValue,
   proposalAutoApplies,
   proposalBoundsError,
+  proposalNotBackedError,
   type PersonaBible,
   type PersonaBibleProposal,
   type ProposePersonaBibleBodySchema,
@@ -34,6 +35,7 @@ export type ProposeResult =
   | { kind: 'proposed'; proposal: PersonaBibleProposal }
   | { kind: 'persona_not_found' }
   | { kind: 'invalid'; field: string; message: string }
+  | { kind: 'not_backed'; message: string }
   | { kind: 'test_used' };
 
 export type DecideResult =
@@ -125,6 +127,8 @@ export async function proposeBibleChange(supabase: SupabaseClient, userId: strin
   if (persona === null) return { kind: 'persona_not_found' };
   const test = await loadTest(supabase, userId, body.experimentId);
   if (!eligible(test, body.personaId)) return { kind: 'invalid', field: 'experimentId', message: NOT_ELIGIBLE };
+  const notBacked = proposalNotBackedError(test.variable, body.changes);
+  if (notBacked !== null) return { kind: 'not_backed', message: notBacked };
   const bounds = proposalBoundsError(persona.bible, body.changes);
   if (bounds !== null) return { kind: 'invalid', field: 'changes', message: bounds };
   const merged = mergedBible(persona, body);
