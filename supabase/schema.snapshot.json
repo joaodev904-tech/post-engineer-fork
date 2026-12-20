@@ -1254,6 +1254,55 @@
                 "video_uploads_detected_content_type_check": "CHECK (((detected_content_type IS NULL) OR (detected_content_type = ANY (ARRAY['video/mp4'::text, 'video/quicktime'::text, 'image/jpeg'::text, 'image/png'::text]))))"
             }
         },
+        "persona_photos": {
+            "rls": true,
+            "columns": [
+                {
+                    "name": "id",
+                    "type": "uuid",
+                    "default": "gen_random_uuid()",
+                    "notNull": true
+                },
+                {
+                    "name": "persona_id",
+                    "type": "uuid",
+                    "default": null,
+                    "notNull": true
+                },
+                {
+                    "name": "user_id",
+                    "type": "uuid",
+                    "default": null,
+                    "notNull": true
+                },
+                {
+                    "name": "storage_path",
+                    "type": "text",
+                    "default": null,
+                    "notNull": true
+                },
+                {
+                    "name": "created_at",
+                    "type": "timestamp with time zone",
+                    "default": "now()",
+                    "notNull": true
+                }
+            ],
+            "policies": {
+                "persona_photos_select_own": {
+                    "cmd": "r",
+                    "qual": "(auth.uid() = user_id)",
+                    "withCheck": null
+                }
+            },
+            "constraints": {
+                "persona_photos_pkey": "PRIMARY KEY (id)",
+                "persona_photos_user_id_fkey": "FOREIGN KEY (user_id) REFERENCES user_profiles(id) ON DELETE CASCADE",
+                "persona_photos_persona_id_fkey": "FOREIGN KEY (persona_id) REFERENCES personas(id) ON DELETE CASCADE",
+                "persona_photos_storage_path_key": "UNIQUE (storage_path)",
+                "persona_photos_storage_path_check": "CHECK ((((char_length(storage_path) >= 1) AND (char_length(storage_path) <= 300)) AND (storage_path !~ '(^/|//|(^|/)\\.\\.?(/|$))'::text)))"
+            }
+        },
         "publish_ledger": {
             "rls": true,
             "columns": [

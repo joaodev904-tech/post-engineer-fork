@@ -486,6 +486,30 @@ export interface Database {
         };
         Relationships: [];
       };
+      persona_photos: {
+        Row: {
+        id: string;
+        persona_id: string;
+        user_id: string;
+        storage_path: string;
+        created_at: string;
+        };
+        Insert: {
+        id?: string;
+        persona_id: string;
+        user_id: string;
+        storage_path: string;
+        created_at?: string;
+        };
+        Update: {
+        id?: string;
+        persona_id?: string;
+        user_id?: string;
+        storage_path?: string;
+        created_at?: string;
+        };
+        Relationships: [];
+      };
       persona_pipeline_items: {
         Row: {
         id: string;
