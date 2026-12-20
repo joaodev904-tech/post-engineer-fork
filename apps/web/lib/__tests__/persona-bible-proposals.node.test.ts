@@ -183,6 +183,11 @@ describe('proposeBibleChange', () => {
     expect(await proposeBibleChange(SUPABASE, USER, BODY)).toMatchObject({ kind: 'proposed', proposal: { status: 'pending' } });
   });
 
+  it('leaves the proposal pending when the database keeps it for the owner', async () => {
+    vi.mocked(decideProposal).mockResolvedValue({ kind: 'owner_required' });
+    expect(await proposeBibleChange(SUPABASE, USER, BODY)).toMatchObject({ kind: 'proposed', proposal: { status: 'pending' } });
+  });
+
   it('refuses a test that is not a finished clear test of this persona', async () => {
     const refusals: Array<ExperimentTest | null> = [
       null,
@@ -256,6 +261,12 @@ describe('approveProposal and rejectProposal', () => {
     vi.mocked(loadProposal).mockResolvedValueOnce(APPLIED);
     expect(await rejectProposal(SUPABASE, USER, 'prop-1')).toEqual({ kind: 'already_decided' });
     expect(decideProposal).not.toHaveBeenCalledWith(SUPABASE, USER, expect.objectContaining({ bible: null }));
+  });
+
+  it('throws when the database refuses an owner decision as owner-only', async () => {
+    vi.mocked(decideProposal).mockResolvedValue({ kind: 'owner_required' });
+    await expect(approveProposal(SUPABASE, USER, 'prop-1')).rejects.toThrow('owner-only');
+    await expect(rejectProposal(SUPABASE, USER, 'prop-1')).rejects.toThrow('owner-only');
   });
 
   it('refuses to approve a change that no longer fits the bible', async () => {
