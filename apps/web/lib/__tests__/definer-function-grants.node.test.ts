@@ -140,6 +140,7 @@ describe('definer-function-grants', () => {
         'assign_experiment_variant',
         'decide_experiment',
         'decide_persona_bible_proposal',
+        'experiment_progress',
         'finish_experiment',
         'propose_persona_bible_change',
         'queue_experiment',
