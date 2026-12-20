@@ -7,6 +7,7 @@ import { flushPostHog } from '@/lib/posthog-server';
 import { collectUserCaptions } from '@/lib/post-captions/caption-deps';
 import { purgeExpiredCaptionText } from '@/lib/post-captions/caption-store';
 import { evaluateUserExperiments } from '@/lib/experiments/ab-run';
+import { collectUserThumbnailCtr } from '@/lib/thumbnail-ctr/ctr-deps';
 import { syncMetricsAlarm } from './metrics-alarm';
 import { USER_METRICS_BUDGET_MS, USER_METRICS_MAX_POSTS, type MetricsFireDeps } from './metrics-fire';
 import { collectPostMetrics, createUserPostMetricsStore } from './post-metrics';
@@ -47,6 +48,7 @@ export function createMetricsFireDeps(): MetricsFireDeps {
       budgetMs: USER_METRICS_BUDGET_MS,
     }),
     collectCaptions: (userId, deadline) => collectUserCaptions(supabase, userId, deadline),
+    collectThumbnailCtr: (userId, deadline) => collectUserThumbnailCtr(supabase, userId, deadline),
     evaluateExperiments: (userId) => evaluateUserExperiments(supabase, userId, logger),
     rearm: (userId, fired) => syncMetricsAlarm(userId, { fired }),
     flush: flushPostHog,

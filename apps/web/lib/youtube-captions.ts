@@ -112,7 +112,7 @@ export async function downloadCaptionTrack(
 
 const SCOPE_REASONS: ReadonlySet<string> = new Set(['insufficientPermissions', 'ACCESS_TOKEN_SCOPE_INSUFFICIENT']);
 const FORBIDDEN_REASONS: ReadonlySet<string> = new Set(['forbidden']);
-const QUOTA_REASONS: ReadonlySet<string> = new Set([
+export const GOOGLE_QUOTA_REASONS: ReadonlySet<string> = new Set([
   'quotaExceeded',
   'dailyLimitExceeded',
   'rateLimitExceeded',
@@ -133,7 +133,7 @@ function parseJsonText(text: string): unknown {
   }
 }
 
-function captionErrorReasons(error: unknown): string[] {
+export function googleApiErrorReasons(error: unknown): string[] {
   const withResponse = errorWithResponseSchema.safeParse(error);
   if (!withResponse.success) return [];
   const data = withResponse.data.response.data;
@@ -147,9 +147,9 @@ function hasReason(reasons: readonly string[], wanted: ReadonlySet<string>): boo
 }
 
 function classifyForbidden(error: unknown): CaptionFailure {
-  const reasons = captionErrorReasons(error);
+  const reasons = googleApiErrorReasons(error);
   if (isInsufficientScopeError(error) || hasReason(reasons, SCOPE_REASONS)) return { kind: 'scope_missing' };
-  if (hasReason(reasons, QUOTA_REASONS)) return { kind: 'quota_exceeded' };
+  if (hasReason(reasons, GOOGLE_QUOTA_REASONS)) return { kind: 'quota_exceeded' };
   if (hasReason(reasons, FORBIDDEN_REASONS)) return { kind: 'forbidden' };
   throw error;
 }

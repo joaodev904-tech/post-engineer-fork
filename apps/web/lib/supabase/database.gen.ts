@@ -76,8 +76,8 @@ export interface Database {
         persona_id: string;
         provider: string;
         account_id: string;
-        variable: 'thumbnail' | 'title';
-        metric: 'retention' | 'views_lift';
+        variable: 'hook' | 'thumbnail' | 'title';
+        metric: 'thumbnail_ctr' | 'views_lift';
         hypothesis: string;
         variant_a_name: string;
         variant_a_description: string;
@@ -99,8 +99,8 @@ export interface Database {
         persona_id: string;
         provider: string;
         account_id: string;
-        variable: 'thumbnail' | 'title';
-        metric: 'retention' | 'views_lift';
+        variable: 'hook' | 'thumbnail' | 'title';
+        metric: 'thumbnail_ctr' | 'views_lift';
         hypothesis: string;
         variant_a_name: string;
         variant_a_description: string;
@@ -122,8 +122,8 @@ export interface Database {
         persona_id?: string;
         provider?: string;
         account_id?: string;
-        variable?: 'thumbnail' | 'title';
-        metric?: 'retention' | 'views_lift';
+        variable?: 'hook' | 'thumbnail' | 'title';
+        metric?: 'thumbnail_ctr' | 'views_lift';
         hypothesis?: string;
         variant_a_name?: string;
         variant_a_description?: string;
@@ -900,6 +900,39 @@ export interface Database {
         };
         Relationships: [];
       };
+      post_thumbnail_ctr_days: {
+        Row: {
+        user_id: string;
+        post_id: string;
+        account_id: string;
+        video_id: string;
+        report_date: string;
+        impressions: number;
+        ctr: number | null;
+        report_created_at: string;
+        };
+        Insert: {
+        user_id: string;
+        post_id: string;
+        account_id: string;
+        video_id: string;
+        report_date: string;
+        impressions: number;
+        ctr?: number | null;
+        report_created_at: string;
+        };
+        Update: {
+        user_id?: string;
+        post_id?: string;
+        account_id?: string;
+        video_id?: string;
+        report_date?: string;
+        impressions?: number;
+        ctr?: number | null;
+        report_created_at?: string;
+        };
+        Relationships: [];
+      };
       post_thumbnail_tags: {
         Row: {
         scheduled_post_id: string;
@@ -1542,6 +1575,39 @@ export interface Database {
         expires_at?: string;
         created_at?: string;
         consumed_at?: string | null;
+        };
+        Relationships: [];
+      };
+      youtube_reporting_jobs: {
+        Row: {
+        user_id: string;
+        account_id: string;
+        report_type_id: string;
+        job_id: string | null;
+        job_created_at: string | null;
+        reports_created_after: string | null;
+        checked_at: string;
+        last_outcome: 'ok' | 'pending' | 'scope_missing' | 'quota_exceeded' | 'forbidden' | 'error';
+        };
+        Insert: {
+        user_id: string;
+        account_id: string;
+        report_type_id: string;
+        job_id?: string | null;
+        job_created_at?: string | null;
+        reports_created_after?: string | null;
+        checked_at: string;
+        last_outcome: 'ok' | 'pending' | 'scope_missing' | 'quota_exceeded' | 'forbidden' | 'error';
+        };
+        Update: {
+        user_id?: string;
+        account_id?: string;
+        report_type_id?: string;
+        job_id?: string | null;
+        job_created_at?: string | null;
+        reports_created_after?: string | null;
+        checked_at?: string;
+        last_outcome?: 'ok' | 'pending' | 'scope_missing' | 'quota_exceeded' | 'forbidden' | 'error';
         };
         Relationships: [];
       };

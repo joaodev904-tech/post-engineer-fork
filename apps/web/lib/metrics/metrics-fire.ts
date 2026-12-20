@@ -1,11 +1,13 @@
 import type { MetricsAlarmResult } from '@/lib/dispatch/metrics-dispatch';
 import type { CaptionRunReport } from '@/lib/post-captions/caption-run';
 import type { ExperimentRunReport } from '@/lib/experiments/ab-run';
+import type { CtrIngestReport } from '@/lib/thumbnail-ctr/ctr-ingest';
 import type { PostMetricsReport } from './post-metrics';
 
 export const USER_METRICS_BUDGET_MS = 240_000;
 export const USER_METRICS_MAX_POSTS = 500;
 export const USER_CAPTIONS_BUDGET_MS = 120_000;
+export const USER_THUMBNAIL_CTR_BUDGET_MS = 60_000;
 export const USER_FIRE_DEADLINE_MS = 270_000;
 
 export type MetricsClaim =
@@ -23,6 +25,7 @@ export interface MetricsFireDeps {
   purgeCaptionText: (now: Date) => Promise<number>;
   collect: (userId: string) => Promise<PostMetricsReport>;
   collectCaptions: (userId: string, deadline: Date) => Promise<CaptionRunReport>;
+  collectThumbnailCtr: (userId: string, deadline: Date) => Promise<CtrIngestReport>;
   evaluateExperiments: (userId: string) => Promise<ExperimentRunReport>;
   rearm: (userId: string, fired: boolean) => Promise<MetricsAlarmResult | 'interval'>;
   flush: () => Promise<void>;
@@ -63,6 +66,17 @@ async function collectCaptions(deps: MetricsFireDeps, userId: string, deadline: 
   }
 }
 
+async function collectThumbnailCtr(deps: MetricsFireDeps, userId: string, deadline: Date): Promise<void> {
+  try {
+    const report = await deps.collectThumbnailCtr(userId, deadline);
+    if (report.errors > 0) {
+      deps.logger.warn('[collect-metrics] some thumbnail reach reports were not read; the next daily check retries', { userId, ...report });
+    }
+  } catch (error) {
+    deps.logger.error('[collect-metrics] thumbnail CTR collection failed; metrics were not affected', error, { userId });
+  }
+}
+
 async function evaluateExperiments(deps: MetricsFireDeps, userId: string): Promise<void> {
   try {
     const report = await deps.evaluateExperiments(userId);
@@ -85,15 +99,16 @@ async function rearmAfterFire(deps: MetricsFireDeps, userId: string): Promise<vo
   }
 }
 
-function captionDeadline(deps: MetricsFireDeps, startedAt: Date): Date {
-  return new Date(Math.min(deps.now().getTime() + USER_CAPTIONS_BUDGET_MS, startedAt.getTime() + USER_FIRE_DEADLINE_MS));
+function stepDeadline(deps: MetricsFireDeps, startedAt: Date, budgetMs: number): Date {
+  return new Date(Math.min(deps.now().getTime() + budgetMs, startedAt.getTime() + USER_FIRE_DEADLINE_MS));
 }
 
 async function collectAndRearm(deps: MetricsFireDeps, userId: string): Promise<void> {
   const startedAt = deps.now();
   await purgeCaptionText(deps, userId);
   await collectMetrics(deps, userId);
-  await collectCaptions(deps, userId, captionDeadline(deps, startedAt));
+  await collectCaptions(deps, userId, stepDeadline(deps, startedAt, USER_CAPTIONS_BUDGET_MS));
+  await collectThumbnailCtr(deps, userId, stepDeadline(deps, startedAt, USER_THUMBNAIL_CTR_BUDGET_MS));
   await evaluateExperiments(deps, userId);
   await rearmAfterFire(deps, userId);
 }

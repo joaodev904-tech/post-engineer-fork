@@ -20,6 +20,7 @@ const VARIABLE_LABELS: Record<ExperimentVariable, TranslationKey> = {
 const UNIT_LABELS: Record<ExperimentMetric, TranslationKey> = {
   views_lift: 'personaTests.unitViews',
   retention: 'personaTests.unitRetention',
+  thumbnail_ctr: 'personaTests.unitThumbnailCtr',
 };
 
 const RESULT_LABELS: Record<ExperimentResult['label'], TranslationKey> = {

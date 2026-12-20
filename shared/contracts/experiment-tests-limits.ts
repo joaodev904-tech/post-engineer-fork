@@ -2,13 +2,17 @@ export const COMPARISON_LABELS = ['insufficient', 'no_signal', 'indicative', 'cl
 
 export const EXPERIMENT_VARIABLES = ['hook', 'thumbnail', 'title'] as const;
 export type ExperimentVariable = (typeof EXPERIMENT_VARIABLES)[number];
-export const EXPERIMENT_METRICS = ['retention', 'views_lift'] as const;
+export const EXPERIMENT_METRICS = ['retention', 'views_lift', 'thumbnail_ctr'] as const;
 export type ExperimentMetric = (typeof EXPERIMENT_METRICS)[number];
 export const EXPERIMENT_METRIC_BY_VARIABLE = {
   hook: 'retention',
-  thumbnail: 'views_lift',
+  thumbnail: 'thumbnail_ctr',
   title: 'views_lift',
 } as const satisfies Record<ExperimentVariable, ExperimentMetric>;
+export const EXPERIMENT_LEGACY_THUMBNAIL_METRIC = 'views_lift' satisfies ExperimentMetric;
+export const THUMBNAIL_CTR_WINDOW_DAYS = 7;
+export const THUMBNAIL_CTR_GRACE_DAYS = 3;
+export const THUMBNAIL_CTR_MIN_IMPRESSIONS = 100;
 export const EXPERIMENT_STATUSES = ['queued', 'running', 'finished', 'stopped'] as const;
 export const EXPERIMENT_STOPPERS = ['owner', 'agent'] as const;
 export type ExperimentStopper = (typeof EXPERIMENT_STOPPERS)[number];

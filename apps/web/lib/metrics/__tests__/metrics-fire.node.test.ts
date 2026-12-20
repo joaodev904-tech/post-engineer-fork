@@ -3,6 +3,7 @@ import {
   answerMetricsFire,
   USER_CAPTIONS_BUDGET_MS,
   USER_FIRE_DEADLINE_MS,
+  USER_THUMBNAIL_CTR_BUDGET_MS,
   type MetricsClaim,
   type MetricsFireDeps,
 } from '../metrics-fire';
@@ -16,6 +17,7 @@ function deps(claim: MetricsClaim, rearm: MetricsAlarmResult | 'interval' = 'sch
     purgeCaptionText: vi.fn(async () => 0),
     collect: vi.fn(async () => ({ checked: 3, recorded: 5, errors: [], truncated: false })),
     collectCaptions: vi.fn(async () => ({ saved: 1, deferred: 0, errors: 0 })),
+    collectThumbnailCtr: vi.fn(async () => ({ accounts: 1, reports: 2, days: 7, errors: 0 })),
     evaluateExperiments: vi.fn(async () => ({ running: 1, finished: 0, errors: 0 })),
     rearm: vi.fn(async () => rearm),
     flush: vi.fn(async () => undefined),
@@ -207,6 +209,59 @@ describe('answerMetricsFire', () => {
       userId: USER,
       running: 2,
       finished: 1,
+      errors: 1,
+    });
+  });
+
+  it('reads thumbnail reach reports after captions and before the tests are evaluated', async () => {
+    const d = deps({ outcome: 'claimed' });
+    const answer = await answerMetricsFire(d, USER, 4);
+    if (answer.status !== 202) throw new Error('expected a claim');
+    await answer.work();
+    expect(d.collectThumbnailCtr).toHaveBeenCalledWith(USER, new Date(1_000_000 + USER_THUMBNAIL_CTR_BUDGET_MS));
+    const ctr = vi.mocked(d.collectThumbnailCtr).mock.invocationCallOrder[0];
+    expect(vi.mocked(d.collectCaptions).mock.invocationCallOrder[0]).toBeLessThan(ctr);
+    expect(ctr).toBeLessThan(vi.mocked(d.evaluateExperiments).mock.invocationCallOrder[0]);
+  });
+
+  it('never lets the thumbnail CTR deadline pass the route time limit', async () => {
+    let clock = 1_000_000;
+    const d = { ...deps({ outcome: 'claimed' }), now: () => new Date(clock) };
+    vi.mocked(d.collectCaptions).mockImplementation(async () => {
+      clock += USER_FIRE_DEADLINE_MS - 5_000;
+      return { saved: 1, deferred: 0, errors: 0 };
+    });
+    const answer = await answerMetricsFire(d, USER, 4);
+    if (answer.status !== 202) throw new Error('expected a claim');
+    await answer.work();
+    expect(d.collectThumbnailCtr).toHaveBeenCalledWith(USER, new Date(1_000_000 + USER_FIRE_DEADLINE_MS));
+  });
+
+  it('keeps metrics, captions, tests and the next alarm when thumbnail CTR collection fails', async () => {
+    const d = deps({ outcome: 'claimed' });
+    vi.mocked(d.collectThumbnailCtr).mockRejectedValue(new Error('reporting down'));
+    const answer = await answerMetricsFire(d, USER, 4);
+    if (answer.status !== 202) throw new Error('expected a claim');
+    await expect(answer.work()).resolves.toBeUndefined();
+    expect(d.collect).toHaveBeenCalledWith(USER);
+    expect(d.collectCaptions).toHaveBeenCalledTimes(1);
+    expect(d.evaluateExperiments).toHaveBeenCalledWith(USER);
+    expect(d.rearm).toHaveBeenCalledTimes(1);
+    expect(d.rearm).toHaveBeenCalledWith(USER, true);
+    expect(d.logger.error).toHaveBeenCalledWith(expect.stringContaining('thumbnail CTR collection failed'), expect.any(Error), { userId: USER });
+  });
+
+  it('warns with the counts when some reach reports were not read', async () => {
+    const d = deps({ outcome: 'claimed' });
+    vi.mocked(d.collectThumbnailCtr).mockResolvedValue({ accounts: 2, reports: 1, days: 4, errors: 1 });
+    const answer = await answerMetricsFire(d, USER, 4);
+    if (answer.status !== 202) throw new Error('expected a claim');
+    await answer.work();
+    expect(d.logger.warn).toHaveBeenCalledWith(expect.stringContaining('thumbnail reach reports were not read'), {
+      userId: USER,
+      accounts: 2,
+      reports: 1,
+      days: 4,
       errors: 1,
     });
   });

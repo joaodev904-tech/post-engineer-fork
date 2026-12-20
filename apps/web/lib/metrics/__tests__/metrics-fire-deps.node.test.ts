@@ -4,6 +4,7 @@ const collectPostMetrics = vi.fn();
 const createUserPostMetricsStore = vi.fn(() => ({ listDuePosts: 'user-store' }));
 const syncMetricsAlarm = vi.fn();
 const collectUserCaptions = vi.fn();
+const collectUserThumbnailCtr = vi.fn();
 const evaluateUserExperiments = vi.fn();
 const purgeExpiredCaptionText = vi.fn();
 
@@ -45,6 +46,9 @@ vi.mock('@/lib/supabase/service', () => ({
 }));
 vi.mock('@/lib/post-captions/caption-deps', () => ({
   collectUserCaptions: (...args: unknown[]) => collectUserCaptions(...args),
+}));
+vi.mock('@/lib/thumbnail-ctr/ctr-deps', () => ({
+  collectUserThumbnailCtr: (...args: unknown[]) => collectUserThumbnailCtr(...args),
 }));
 vi.mock('@/lib/experiments/ab-run', () => ({
   evaluateUserExperiments: (...args: unknown[]) => evaluateUserExperiments(...args),
@@ -119,6 +123,13 @@ describe('createMetricsFireDeps', () => {
     const deadline = new Date(5_000);
     await createMetricsFireDeps().collectCaptions(USER, deadline);
     expect(collectUserCaptions).toHaveBeenCalledWith(expect.anything(), USER, deadline);
+  });
+
+  it('collects that user\'s thumbnail CTR with the service client and the deadline it is given', async () => {
+    collectUserThumbnailCtr.mockResolvedValue({ accounts: 1, reports: 2, days: 3, errors: 0 });
+    const deadline = new Date(6_000);
+    await expect(createMetricsFireDeps().collectThumbnailCtr(USER, deadline)).resolves.toEqual({ accounts: 1, reports: 2, days: 3, errors: 0 });
+    expect(collectUserThumbnailCtr).toHaveBeenCalledWith(expect.anything(), USER, deadline);
   });
 
   it('evaluates that user\'s tests with the service client and the logger', async () => {

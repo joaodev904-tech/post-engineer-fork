@@ -29,6 +29,7 @@ export const personaTestsStrings = {
     difference: 'Diferença B − A: {difference} {unit}',
     unitViews: 'visualizações (mediana de 7 dias)',
     unitRetention: 'pontos de retenção (mediana de 7 dias)',
+    unitThumbnailCtr: 'pontos de CTR da thumbnail (mediana de 7 dias)',
     stop: 'Parar teste',
     stopConfirm: 'Parar este teste? Ele não pode ser retomado e o próximo da fila começa.',
     stopYes: 'Sim, parar',

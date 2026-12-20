@@ -142,15 +142,15 @@ select pg_temp.expect_state(
 
 select pg_temp.expect_state(
   $$select * from public.queue_experiment('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'dddddddd-dddd-dddd-dddd-dddddddddd01', 'youtube', 'UC-ana',
-    'thumbnail', 'views_lift', 'h', 'Same', 'a', 'same', 'b', null, 6, 3)$$,
+    'thumbnail', 'thumbnail_ctr', 'h', 'Same', 'a', 'same', 'b', null, 6, 3)$$,
   '23514', 'the two variants need different names');
 
 select pg_temp.expect_state(
   $$select * from public.queue_experiment('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'dddddddd-dddd-dddd-dddd-dddddddddd01', 'youtube', 'UC-ana',
-    'thumbnail', 'views_lift', 'h', 'A', 'a', 'B', 'b', null, 5, 3)$$,
+    'thumbnail', 'thumbnail_ctr', 'h', 'A', 'a', 'B', 'b', null, 5, 3)$$,
   '23514', 'fewer than 6 posts per variant is refused, since 5 pairs can never be clear');
 
-select pg_temp.queue('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'dddddddd-dddd-dddd-dddd-dddddddddd01', 'UC-ana', 'thumbnail', 'views_lift', 'three');
+select pg_temp.queue('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'dddddddd-dddd-dddd-dddd-dddddddddd01', 'UC-ana', 'thumbnail', 'thumbnail_ctr', 'three');
 select pg_temp.queue('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'dddddddd-dddd-dddd-dddd-dddddddddd01', 'UC-ana', 'title', 'views_lift', 'four');
 
 select pg_temp.expect_state(

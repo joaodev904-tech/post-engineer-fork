@@ -397,7 +397,7 @@
             },
             "constraints": {
                 "experiments_pkey": "PRIMARY KEY (id)",
-                "experiments_metric_check": "CHECK ((metric = ANY (ARRAY['retention'::text, 'views_lift'::text])))",
+                "experiments_metric_check": "CHECK ((metric = ANY (ARRAY['retention'::text, 'views_lift'::text, 'thumbnail_ctr'::text])))",
                 "experiments_result_check": "CHECK (((result IS NOT NULL) = (status = 'finished'::text)))",
                 "experiments_status_check": "CHECK ((status = ANY (ARRAY['queued'::text, 'running'::text, 'finished'::text, 'stopped'::text])))",
                 "experiments_user_id_fkey": "FOREIGN KEY (user_id) REFERENCES user_profiles(id) ON DELETE CASCADE",
@@ -410,9 +410,10 @@
                 "experiments_stopped_by_check": "CHECK ((((stopped_by IS NOT NULL) = (status = 'stopped'::text)) AND ((stopped_by IS NULL) OR (stopped_by = ANY (ARRAY['owner'::text, 'agent'::text])))))",
                 "experiments_thumbnail_tag_check": "CHECK (((thumbnail_tag IS NULL) OR ((variable = 'thumbnail'::text) AND (thumbnail_tag = ANY (ARRAY['face'::text, 'expression'::text, 'text'::text, 'arrow'::text, 'xMark'::text, 'circle'::text, 'background'::text])))))",
                 "experiments_variant_names_check": "CHECK ((((char_length(btrim(variant_a_name)) >= 1) AND (char_length(btrim(variant_a_name)) <= 80)) AND ((char_length(btrim(variant_b_name)) >= 1) AND (char_length(btrim(variant_b_name)) <= 80)) AND (lower(btrim(variant_a_name)) <> lower(btrim(variant_b_name)))))",
-                "experiments_variable_metric_check": "CHECK ((((variable = 'hook'::text) AND (metric = 'retention'::text)) OR ((variable = ANY (ARRAY['thumbnail'::text, 'title'::text])) AND (metric = 'views_lift'::text))))",
+                "experiments_variable_metric_check": "CHECK ((((variable = 'hook'::text) AND (metric = 'retention'::text)) OR ((variable = 'title'::text) AND (metric = 'views_lift'::text)) OR ((variable = 'thumbnail'::text) AND (metric = ANY (ARRAY['thumbnail_ctr'::text, 'views_lift'::text])))))",
                 "experiments_target_per_variant_check": "CHECK (((target_per_variant >= 6) AND (target_per_variant <= 20)))",
-                "experiments_variant_descriptions_check": "CHECK ((((char_length(btrim(variant_a_description)) >= 1) AND (char_length(btrim(variant_a_description)) <= 500)) AND ((char_length(btrim(variant_b_description)) >= 1) AND (char_length(btrim(variant_b_description)) <= 500))))"
+                "experiments_variant_descriptions_check": "CHECK ((((char_length(btrim(variant_a_description)) >= 1) AND (char_length(btrim(variant_a_description)) <= 500)) AND ((char_length(btrim(variant_b_description)) >= 1) AND (char_length(btrim(variant_b_description)) <= 500))))",
+                "experiments_thumbnail_legacy_metric_check": "CHECK (((variable <> 'thumbnail'::text) OR (metric <> 'views_lift'::text) OR (status <> 'queued'::text)))"
             }
         },
         "oauth_states": {
@@ -2792,6 +2793,75 @@
                 "persona_pipeline_items_parent_item_id_fkey": "FOREIGN KEY (parent_item_id, persona_id, user_id) REFERENCES persona_pipeline_items(id, persona_id, user_id) ON DELETE SET NULL (parent_item_id)"
             }
         },
+        "youtube_reporting_jobs": {
+            "rls": true,
+            "columns": [
+                {
+                    "name": "user_id",
+                    "type": "uuid",
+                    "default": null,
+                    "notNull": true
+                },
+                {
+                    "name": "account_id",
+                    "type": "text",
+                    "default": null,
+                    "notNull": true
+                },
+                {
+                    "name": "report_type_id",
+                    "type": "text",
+                    "default": null,
+                    "notNull": true
+                },
+                {
+                    "name": "job_id",
+                    "type": "text",
+                    "default": null,
+                    "notNull": false
+                },
+                {
+                    "name": "job_created_at",
+                    "type": "timestamp with time zone",
+                    "default": null,
+                    "notNull": false
+                },
+                {
+                    "name": "reports_created_after",
+                    "type": "timestamp with time zone",
+                    "default": null,
+                    "notNull": false
+                },
+                {
+                    "name": "checked_at",
+                    "type": "timestamp with time zone",
+                    "default": null,
+                    "notNull": true
+                },
+                {
+                    "name": "last_outcome",
+                    "type": "text",
+                    "default": null,
+                    "notNull": true
+                }
+            ],
+            "policies": {
+                "youtube_reporting_jobs_select_own": {
+                    "cmd": "r",
+                    "qual": "(auth.uid() = user_id)",
+                    "withCheck": null
+                }
+            },
+            "constraints": {
+                "youtube_reporting_jobs_pkey": "PRIMARY KEY (user_id, account_id)",
+                "youtube_reporting_jobs_job_check": "CHECK ((((job_id IS NULL) = (job_created_at IS NULL)) AND ((job_id IS NOT NULL) OR (reports_created_after IS NULL))))",
+                "youtube_reporting_jobs_job_id_check": "CHECK (((job_id IS NULL) OR ((char_length(btrim(job_id)) >= 1) AND (char_length(btrim(job_id)) <= 200))))",
+                "youtube_reporting_jobs_user_id_fkey": "FOREIGN KEY (user_id) REFERENCES user_profiles(id) ON DELETE CASCADE",
+                "youtube_reporting_jobs_account_id_check": "CHECK (((char_length(btrim(account_id)) >= 1) AND (char_length(btrim(account_id)) <= 200)))",
+                "youtube_reporting_jobs_last_outcome_check": "CHECK ((last_outcome = ANY (ARRAY['ok'::text, 'pending'::text, 'scope_missing'::text, 'quota_exceeded'::text, 'forbidden'::text, 'error'::text])))",
+                "youtube_reporting_jobs_report_type_id_check": "CHECK ((report_type_id = 'channel_reach_basic_a1'::text))"
+            }
+        },
         "persona_bible_proposals": {
             "rls": true,
             "columns": [
@@ -2888,6 +2958,75 @@
                 "persona_bible_proposals_persona_id_fkey": "FOREIGN KEY (persona_id) REFERENCES personas(id) ON DELETE CASCADE",
                 "persona_bible_proposals_decided_by_check": "CHECK (((decided_by IS NULL) OR (decided_by = ANY (ARRAY['owner'::text, 'auto'::text]))))",
                 "persona_bible_proposals_experiment_id_fkey": "FOREIGN KEY (experiment_id) REFERENCES experiments(id) ON DELETE CASCADE"
+            }
+        },
+        "post_thumbnail_ctr_days": {
+            "rls": true,
+            "columns": [
+                {
+                    "name": "user_id",
+                    "type": "uuid",
+                    "default": null,
+                    "notNull": true
+                },
+                {
+                    "name": "post_id",
+                    "type": "uuid",
+                    "default": null,
+                    "notNull": true
+                },
+                {
+                    "name": "account_id",
+                    "type": "text",
+                    "default": null,
+                    "notNull": true
+                },
+                {
+                    "name": "video_id",
+                    "type": "text",
+                    "default": null,
+                    "notNull": true
+                },
+                {
+                    "name": "report_date",
+                    "type": "date",
+                    "default": null,
+                    "notNull": true
+                },
+                {
+                    "name": "impressions",
+                    "type": "bigint",
+                    "default": null,
+                    "notNull": true
+                },
+                {
+                    "name": "ctr",
+                    "type": "double precision",
+                    "default": null,
+                    "notNull": false
+                },
+                {
+                    "name": "report_created_at",
+                    "type": "timestamp with time zone",
+                    "default": null,
+                    "notNull": true
+                }
+            ],
+            "policies": {
+                "post_thumbnail_ctr_days_select_own": {
+                    "cmd": "r",
+                    "qual": "(auth.uid() = user_id)",
+                    "withCheck": null
+                }
+            },
+            "constraints": {
+                "post_thumbnail_ctr_days_pkey": "PRIMARY KEY (user_id, account_id, video_id, report_date)",
+                "post_thumbnail_ctr_days_ctr_check": "CHECK ((((ctr IS NULL) = (impressions = 0)) AND ((ctr IS NULL) OR ((ctr >= (0)::double precision) AND (ctr <= (1)::double precision)))))",
+                "post_thumbnail_ctr_days_post_id_fkey": "FOREIGN KEY (post_id) REFERENCES scheduled_posts(id) ON DELETE CASCADE",
+                "post_thumbnail_ctr_days_user_id_fkey": "FOREIGN KEY (user_id) REFERENCES user_profiles(id) ON DELETE CASCADE",
+                "post_thumbnail_ctr_days_video_id_check": "CHECK ((video_id ~ '^[A-Za-z0-9_-]{11}$'::text))",
+                "post_thumbnail_ctr_days_account_id_check": "CHECK (((char_length(btrim(account_id)) >= 1) AND (char_length(btrim(account_id)) <= 200)))",
+                "post_thumbnail_ctr_days_impressions_check": "CHECK ((impressions >= 0))"
             }
         },
         "mcp_oauth_refresh_tokens": {
