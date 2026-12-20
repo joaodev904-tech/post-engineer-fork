@@ -61,11 +61,13 @@ interface Setup {
   posts?: FakeResult;
   testMetrics?: FakeResult;
   finished?: boolean;
+  memories?: FakeResult;
 }
 
 function setup(options: Setup = {}) {
   const { client, calls } = fakeSupabase((call: FakeCall) => {
     if (call.table === 'experiments') return options.tests ?? { data: [TEST_ROW] };
+    if (call.table === 'persona_memories') return options.memories ?? { data: [], count: 0 };
     if (call.table === 'experiment_assignments') return options.assignments ?? { data: ASSIGNMENTS };
     if (call.table === 'scheduled_posts') return options.posts ?? { data: POSTS };
     if (call.table === 'post_metrics' && hasOp(call, 'limit')) return { data: BASELINE_METRICS };
@@ -73,7 +75,7 @@ function setup(options: Setup = {}) {
   });
   const rpc = vi.fn(async () => ({ data: options.finished ?? true, error: null }));
   const supabase = Object.assign(client, { rpc }) as unknown as SupabaseClient;
-  return { supabase, calls, rpc, logger: { error: vi.fn() } };
+  return { supabase, calls, rpc, logger: { error: vi.fn(), warn: vi.fn() } };
 }
 
 describe('evaluateUserExperiments', () => {
@@ -91,6 +93,29 @@ describe('evaluateUserExperiments', () => {
     expect(opArgs(metricsCall ?? { table: '', ops: [] }, 'eq')).toEqual(
       expect.arrayContaining([['metrics_window', '7d'], ['account_id', 'UC-ana'], ['provider', 'youtube']]),
     );
+  });
+
+  it('records the finished result in the persona memory', async () => {
+    const { supabase, logger, calls } = setup();
+    await evaluateUserExperiments(supabase, USER, logger);
+    const insert = calls.find((call) => call.table === 'persona_memories' && hasOp(call, 'insert'));
+    expect(opArgs(insert ?? { table: '', ops: [] }, 'insert')[0]?.[0]).toMatchObject({
+      persona_id: 'persona-1',
+      kind: 'learning',
+      source: 'experiment:exp-1',
+    });
+  });
+
+  it('keeps the test finished when recording it in the memory fails', async () => {
+    const { supabase, logger } = setup({ memories: { error: { code: '500', message: 'down' } } });
+    await expect(evaluateUserExperiments(supabase, USER, logger)).resolves.toEqual({ running: 1, finished: 1, errors: 0 });
+    expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('persona memory failed'), expect.any(Error), expect.objectContaining({ experimentId: 'exp-1' }));
+  });
+
+  it('records nothing when another run already finished the test', async () => {
+    const { supabase, logger, calls } = setup({ finished: false });
+    await evaluateUserExperiments(supabase, USER, logger);
+    expect(calls.some((call) => call.table === 'persona_memories')).toBe(false);
   });
 
   it('leaves a test running while an arm still lacks measured posts', async () => {
