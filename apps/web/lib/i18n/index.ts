@@ -43,6 +43,7 @@ import { personaMemoryStrings as personaMemoryStringsEn } from './locales/en/per
 import { personaPipelineStrings as personaPipelineStringsEn } from './locales/en/persona-pipeline';
 import { personaKitStrings as personaKitStringsEn } from './locales/en/persona-kit';
 import { personaTestsStrings as personaTestsStringsEn } from './locales/en/persona-tests';
+import { personaPhotosStrings as personaPhotosStringsEn } from './locales/en/persona-photos';
 import { notFoundStrings as notFoundStringsEn } from './locales/en/not-found';
 import { accessStrings as accessStringsEn } from './locales/en/access';
 import { videoScriptsStrings as videoScriptsStringsEn } from './locales/en/video-scripts';
@@ -91,6 +92,7 @@ import { personaMemoryStrings as personaMemoryStringsPt } from './locales/pt/per
 import { personaPipelineStrings as personaPipelineStringsPt } from './locales/pt/persona-pipeline';
 import { personaKitStrings as personaKitStringsPt } from './locales/pt/persona-kit';
 import { personaTestsStrings as personaTestsStringsPt } from './locales/pt/persona-tests';
+import { personaPhotosStrings as personaPhotosStringsPt } from './locales/pt/persona-photos';
 import { notFoundStrings as notFoundStringsPt } from './locales/pt/not-found';
 import { accessStrings as accessStringsPt } from './locales/pt/access';
 import { videoScriptsStrings as videoScriptsStringsPt } from './locales/pt/video-scripts';
@@ -127,6 +129,7 @@ export const ptDictionary = {
   personaPipeline: personaPipelineStringsPt.personaPipeline,
   personaKit: personaKitStringsPt.personaKit,
   personaTests: personaTestsStringsPt.personaTests,
+  personaPhotos: personaPhotosStringsPt.personaPhotos,
   notFound: notFoundStringsPt.notFound,
   access: accessStringsPt.access,
   scripts: videoScriptsStringsPt.scripts,
@@ -163,6 +166,7 @@ export const enDictionary = {
   personaPipeline: personaPipelineStringsEn.personaPipeline,
   personaKit: personaKitStringsEn.personaKit,
   personaTests: personaTestsStringsEn.personaTests,
+  personaPhotos: personaPhotosStringsEn.personaPhotos,
   notFound: notFoundStringsEn.notFound,
   access: accessStringsEn.access,
   scripts: videoScriptsStringsEn.scripts,

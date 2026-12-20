@@ -18,7 +18,7 @@ async function serverError(response: Response, fallback: string): Promise<Person
   return new PersonaPhotoUploadError(fallback);
 }
 
-async function uploadPersonaPhoto(photo: File): Promise<string> {
+export async function uploadPersonaPhoto(photo: File): Promise<string> {
   const minted = await fetch('/api/persona/photo-upload-url', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
