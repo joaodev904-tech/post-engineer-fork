@@ -88,6 +88,13 @@ describe('proposalReason', () => {
     expect(reason).toContain(JSON.stringify('"'.repeat(50)));
     expect(reason.length).toBeLessThanOrEqual(200);
   });
+
+  it('turns control characters into spaces so their escapes cannot push the reason past 200 characters', () => {
+    const controls: ExperimentTest = { ...TEST, variantB: { name: `a${'\u0001'.repeat(79)}`, description: 'controls' } };
+    const reason = `${proposalReason(controls)}, approved by owner`;
+    expect(reason).toContain(JSON.stringify(`a${' '.repeat(49)}`));
+    expect(reason.length).toBeLessThanOrEqual(200);
+  });
 });
 
 describe('proposeBibleChange', () => {

@@ -54,7 +54,7 @@ function winnerName(test: ExperimentTest): string | null {
 
 export function proposalReason(test: ExperimentTest): string {
   const winner = winnerName(test);
-  const named = winner === null ? 'no variant' : JSON.stringify(Array.from(winner).slice(0, REASON_WINNER_MAX_CHARS).join(''));
+  const named = winner === null ? 'no variant' : JSON.stringify(Array.from(winner.replace(/\p{Cc}/gu, ' ')).slice(0, REASON_WINNER_MAX_CHARS).join(''));
   return `A/B test ${test.id}: ${named} won (clear)`;
 }
 
