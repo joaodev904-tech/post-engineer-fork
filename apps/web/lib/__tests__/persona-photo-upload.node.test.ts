@@ -77,9 +77,16 @@ describe('takePersonaPhotoUpload', () => {
   it('copies a completed photo to the persona and consumes the upload', async () => {
     const d = deps([photoRow({ status: 'ready', detected_content_type: 'image/png' })]);
     const taken = await takePersonaPhotoUpload(d, USER, 'persona-1', 'up-1', NOW);
-    expect(taken).toEqual({ photoPath: `${USER}/persona-1/photo.png`, sourcePath: `${USER}/persona-photos/up-1.png` });
-    expect(d.putPhoto).toHaveBeenCalledWith(`${USER}/persona-1/photo.png`, new Uint8Array(PNG), 'image/png');
+    expect(taken.photoPath).toMatch(new RegExp(`^${USER}/persona-1/photos/[0-9a-f-]{36}\\.png$`));
+    expect(taken.sourcePath).toBe(`${USER}/persona-photos/up-1.png`);
+    expect(d.putPhoto).toHaveBeenCalledWith(taken.photoPath, new Uint8Array(PNG), 'image/png');
     expect(d.store.rows.get('up-1')?.status).toBe('consumed');
+  });
+
+  it('gives every taken photo its own path so a new photo never overwrites a kept one', async () => {
+    const first = await takePersonaPhotoUpload(deps([photoRow({ status: 'ready', detected_content_type: 'image/png' })]), USER, 'persona-1', 'up-1', NOW);
+    const second = await takePersonaPhotoUpload(deps([photoRow({ status: 'ready', detected_content_type: 'image/png' })]), USER, 'persona-1', 'up-1', NOW);
+    expect(first.photoPath).not.toBe(second.photoPath);
   });
 
   it('refuses an upload owned by another user', async () => {

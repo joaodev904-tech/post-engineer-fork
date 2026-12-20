@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { randomUUID } from 'node:crypto';
 import { personaAssetPath } from '@/lib/persona-photo';
 import { putMedia } from '@/lib/storage/media-store';
 import {
@@ -47,7 +48,7 @@ export async function takePersonaPhotoUpload(
     throw new VideoUploadError('No uploaded photo was found for this upload. Upload it again.', 400, 'VIDEO_UPLOAD_FILE_MISSING');
   }
   try {
-    const photoPath = personaAssetPath(userId, personaId, `photo.${extensionFor(verified.detectedType)}`);
+    const photoPath = personaAssetPath(userId, personaId, `photos/${randomUUID()}.${extensionFor(verified.detectedType)}`);
     await deps.putPhoto(photoPath, new Uint8Array(await file.blob.arrayBuffer()), verified.detectedType);
     return { photoPath, sourcePath: row.storage_path };
   } finally {

@@ -13,6 +13,7 @@ import { logger } from '@/lib/logger';
 import { parsePatchBody } from './patch-body';
 import { parsePersonaIdQuery } from '@/lib/contracts/personas';
 import { collectPersonaStoragePaths } from './delete-storage-paths';
+import { listGalleryPaths } from '@/lib/persona-photos-store';
 import { cancelNativeOnSchedules } from '@/lib/native/sync-actions';
 import { personaCheckViolationResponse } from './check-violation';
 import { personaValidationError } from './validation-error';
@@ -285,9 +286,13 @@ async function deleteHandler(request: Request): Promise<NextResponse> {
     });
   }
 
-  const paths = collectPersonaStoragePaths(persona);
-
   const service = createSupabaseServiceClient();
+  const galleryPaths = await listGalleryPaths(service, user.id, personaId);
+  if (galleryPaths === null) {
+    return apiErrorResponse(500, 'Failed to load persona.', { route: ROUTE, code: ERROR_CODES.INTERNAL_ERROR });
+  }
+  const paths = collectPersonaStoragePaths(persona, galleryPaths);
+
   const completedSteps: string[] = [];
   const cascadeFail = (step: string, error: unknown): NextResponse => {
     logger.error(`[api/persona] cascade delete failed at ${step}`, error, {
